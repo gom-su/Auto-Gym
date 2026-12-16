@@ -18,7 +18,7 @@ Planning a week took a round trip by hand: export the context, give it to an ext
 8. **One prompt, one source.** The system prompt is the weekly prompt of [AGENT_PROMPTS.md](../../AGENT_PROMPTS.md), shipped as an asset and compared with the document by a unit test, plus a short in-app mode (no MCP, JSON-only replies).
 9. **Network code lives in one package** (`agent`). A unit test fails if any other source file references the SDK, OkHttp or `java.net`. The app still requests no connectivity-state permission, and cloud backup stays disabled.
 
-Request shape: model `claude-opus-5-5`, effort `high`, streamed, up to 64,000 output tokens, with server-side refusal fallback (`fallbacks: "default"`). Earlier turns are replayed unchanged, reasoning blocks included.
+Request shape: model `claude-sonnet-5-5`, effort `high`, streamed, up to 64,000 output tokens, with server-side refusal fallback (`fallbacks: "default"`). Earlier turns are replayed unchanged, reasoning blocks included.
 
 ## Consequences
 
