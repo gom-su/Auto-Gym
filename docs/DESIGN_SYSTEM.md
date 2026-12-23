@@ -20,6 +20,7 @@ All Compose screens share one theme and one small component set, in `app/src/mai
 | `EmptyState` | "Nothing yet": an outlined, calm placeholder, never styled as an error. |
 | `ContentCard` | Data cards: tonal surface, 16 dp padding. |
 | `NavRow` | A row that opens something: optional icon, title, supporting line, optional badge, chevron. |
+| `SwitchRow` | A setting that is on or off: optional icon, title, supporting line, switch. The whole row toggles. |
 | `StatusPill`, `MetricTile` / `MetricRow` | Colored status labels; at-a-glance numbers. |
 | `ChoiceChip`, `ChipGroup` | Multi-option selection that wraps. A selected chip shows a check mark, not only a color. |
 | `SectionTabs` | The sections of a tab root (Progreso): equal-width Material tabs with an icon and a label, pinned under the top bar so they stay in reach while the list scrolls. |
@@ -43,7 +44,7 @@ All Compose screens share one theme and one small component set, in `app/src/mai
 
 ## Native surfaces
 
-The notification (RemoteViews) keeps its tested layout and colors; OEMs clip it differently and its control latency is measured ([NOTIFICATION_LATENCY.md](NOTIFICATION_LATENCY.md)). The floating panel uses rounded tonal controls with a pressed state and a lime primary action. The launcher icon is adaptive (brand background, lime dumbbell) with a monochrome layer for themed icons.
+The notification (RemoteViews) keeps its tested expanded layout and colors; its collapsed row fits 48 dp and carries the next step and pause, because it is what a locked phone shows ([LOCK_SCREEN.md](LOCK_SCREEN.md)); OEMs clip it differently and its control latency is measured ([NOTIFICATION_LATENCY.md](NOTIFICATION_LATENCY.md)). The floating panel uses rounded tonal controls with a pressed state and a lime primary action. The launcher icon is adaptive (brand background, lime dumbbell) with a monochrome layer for themed icons.
 
 ## Tests
 

@@ -17,7 +17,9 @@ import java.io.OutputStream
 /** Where sets are logged while another app is in front. A session can still switch from its own screen. */
 @Serializable enum class LoggingMode(val label: String) { NOTIFICATION("Notificación"), OVERLAY("Panel flotante") }
 
-@Serializable data class AppSettings(val schemaVersion: Int = 1, val loggingMode: LoggingMode = LoggingMode.NOTIFICATION)
+@Serializable data class AppSettings(val schemaVersion: Int = 1, val loggingMode: LoggingMode = LoggingMode.NOTIFICATION,
+    /** Whether the workout notification, with its data and controls, may be seen on the lock screen. */
+    val lockScreenControls: Boolean = true)
 
 object AppSettingsSerializer : Serializer<AppSettings> {
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = false }
@@ -40,4 +42,5 @@ class AppSettingsRepository(private val store: DataStore<AppSettings>) {
     internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex,
         { it.copy(settings = store.data.first()) }, { replaceAllLocked(it.settings) })
     suspend fun setLoggingMode(mode: LoggingMode) = mutex.withLock { mutable.value = store.updateData { it.copy(loggingMode = mode) } }
+    suspend fun setLockScreenControls(shown: Boolean) = mutex.withLock { mutable.value = store.updateData { it.copy(lockScreenControls = shown) } }
 }

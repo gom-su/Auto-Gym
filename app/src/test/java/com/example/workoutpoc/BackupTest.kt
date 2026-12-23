@@ -72,7 +72,7 @@ class BackupTest {
             weekAnnotations = WeekAnnotations(deloads = listOf(WeekRef(program.id, "week-one")),
                 notPerformed = listOf(DayRef(program.id, "week-two", "day-two-c")), goals = Goals(3, 120)),
             migrations = MigrationArchive(documents = listOf(ObsidianParser.parse(fixture("obsidian-week-v3-w1.md"), "Semana ficticia.md"))),
-            settings = AppSettings(loggingMode = LoggingMode.OVERLAY))
+            settings = AppSettings(loggingMode = LoggingMode.OVERLAY, lockScreenControls = false))
     }
 
     /** Real Okio files and production repository wiring; one chosen write can fail once. */
@@ -152,6 +152,16 @@ class BackupTest {
             // Emit synthetic data for the independent emulator/UI verification, never real user data.
             File("build/backup-fixture.json").apply { parentFile!!.mkdirs(); writeText(encoded) }
         } finally { first.close(); second.close() }
+    }
+
+    @Test fun `a backup made before the lock screen switch still loads and shows the controls`() = runTest {
+        val data = rich()
+        val old = change(BackupCodec.encode(data, date, app), rehash = true) { root ->
+            val stores = root.getValue("stores").jsonObject
+            root["stores"] = JsonObject(stores + ("settings" to JsonObject(stores.getValue("settings").jsonObject - "lockScreenControls")))
+        }
+        assertFalse("lockScreenControls" in old)
+        assertEquals(data.settings.copy(lockScreenControls = true), BackupCodec.decode(old).data.settings)
     }
 
     @Test fun `corrupt unknown future and interchange files are rejected before restore`() = runTest {
