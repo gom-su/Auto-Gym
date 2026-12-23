@@ -165,6 +165,13 @@ Decisions also store the explained changes (AG-03) and, since the review redesig
 - `assembleDebug` passes. `lintDebug`: 0 errors, 65 warnings.
 - `ProposalDeviceTest` now also checks the explained "Aumento · Press ficticio: carga máxima 3 → 4" card and the approved decision in **Historial de decisiones**. It passed, but took 9.5 minutes, mostly scrolling a decision history that grew across repeated emulator runs.
 
+### Review redesign (2026-12-23, API 36 emulator)
+
+- `WeekChangesTest` adds cases for one change per exercise with its values and direction, changes the rules do not explain, every sentence of the agent and every rule result ending in exactly one place, and decisions written by earlier versions still loading and reading in the same words. `WeekApprovalTest` covers grouped sets, approach sets without RIR and comments beside their day, exercise and set.
+- `ProposalDeviceTest`, `ReviewFeedbackDeviceTest`, `WeekApprovalSurfaceDeviceTest` and `EvaluationDeviceTest` pass.
+- Generating and regenerating a week, with questions and the new version opening by itself, was run on the real screens with a stand-in for the agent. The Claude API was not called.
+- Looked at in light and dark, at font scale 1.3, with blocks, without a base week, with long names, replacing a saved week, and in the decision history.
+
 Physical-device testing was not performed.
 
 ## Límites conocidos del reemplazo de semana
