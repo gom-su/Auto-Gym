@@ -48,12 +48,12 @@ jobs:
       - name: Build the app and its tests
         run: |
           mkdir apks
-          bash ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+          bash ./gradlew --build-cache :app:assembleDebug :app:assembleDebugAndroidTest
           cp app/build/outputs/apk/debug/app-debug.apk apks/app.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apks/app-androidTest.apk
       - name: Build them again with the application ID of ExchangeFreshInstallTest
         run: |
-          bash ./gradlew -I .github/exchange-qa.init.gradle :app:assembleDebug :app:assembleDebugAndroidTest
+          bash ./gradlew --build-cache -I .github/exchange-qa.init.gradle :app:assembleDebug :app:assembleDebugAndroidTest
           cp app/build/outputs/apk/debug/app-debug.apk apks/exchangeqa.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apks/exchangeqa-androidTest.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
