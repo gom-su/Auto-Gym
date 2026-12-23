@@ -307,7 +307,7 @@ class WorkoutRepository(
         loadLocked()
         val current = mutableState.value
         val currentMatches = current.belongsTo(programId, weekId)
-        if (currentMatches && (current.phase == Phase.ActiveSet || current.phase == Phase.Resting))
+        if (currentMatches && current.phase.inProgress)
             throw IllegalStateException("Hay una sesión en curso de esa semana. Termínala antes de reemplazarla.")
         deleteRecordsLocked(currentMatches) { it.belongsTo(programId, weekId) }.size
     }

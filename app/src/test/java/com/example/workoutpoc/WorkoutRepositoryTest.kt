@@ -22,6 +22,7 @@ import java.io.File
 class WorkoutRepositoryTest {
     @get:Rule val folder = TemporaryFolder()
     private var time = ClockSnapshot(1_000, 100_000, 5)
+    private var ids = 0
     // File.renameTo cannot replace an existing file on Windows (Android issue 203087070).
     // Use DataStore's supported Okio backend for host JVM tests. Instrumented tests use
     // the production Android FileStorage backend without this adapter.
@@ -228,5 +229,28 @@ class WorkoutRepositoryTest {
         assertEquals(Phase.ActiveSet, recreated.state.value.phase)
         assertEquals(1, recreated.state.value.index)
         assertEquals(1, recreated.state.value.records.size)
+    }
+
+    @Test fun `the records of a week are never deleted while one of its sessions is in any running phase`() = runTest {
+        val source = SessionSource("program", "Programa", "block", "week", "Semana 1", 1, "day", "Día A")
+        val set = PlannedSet("Press", 1, 1, 200, 10, 2, "set", "press", restSeconds = 60)
+        val repo = WorkoutRepository(MemoryStorage(), { time }, { "s-${++ids}" })
+        suspend fun go(event: WorkoutEvent) = repo.dispatch(repo.state.value.command(event))
+        suspend fun refused(phase: Phase) {
+            assertEquals(phase, repo.state.value.phase)
+            val before = repo.state.value
+            try { repo.deleteWeekRecords("program", "week"); fail("Deleted while $phase") }
+            catch (e: IllegalStateException) { assertTrue(e.message!!.contains("sesión en curso")) }
+            assertEquals(before, repo.state.value)
+        }
+        repo.restore()
+        repo.load(listOf(set), source, cardioPlan = listOf(PlannedCardio("bike", "Bicicleta", 600)))
+        go(WorkoutEvent.StartWorkout); refused(Phase.ActiveSet)
+        repo.completeSet(); refused(Phase.Resting)
+        go(WorkoutEvent.SkipRest); refused(Phase.ActiveCardio)
+        assertEquals("another week can still go", 0, repo.deleteWeekRecords("program", "other"))
+        go(WorkoutEvent.FinishWorkout)
+        assertEquals(1, repo.deleteWeekRecords("program", "week"))
+        assertNull(repo.state.value.source)
     }
 }
