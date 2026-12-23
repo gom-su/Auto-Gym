@@ -39,6 +39,8 @@ class CatalogDeviceTest {
             val day = program.findDay("week-one", "day-one-a")!!
             repo.load(day.day.toPlannedSets(), day.source)
             repo.dispatch(repo.state.value.command(WorkoutEvent.StartWorkout))
+            // A work set is only recorded once its RIR is chosen.
+            repo.dispatch(repo.state.value.command(WorkoutEvent.SelectRir, 3))
             repo.dispatch(repo.state.value.command(WorkoutEvent.CompleteSet))
             repo.dispatch(repo.state.value.command(WorkoutEvent.FinishWorkout))
             repo.dispatch(repo.state.value.command(WorkoutEvent.ResetDemo)) // archives the synthetic session

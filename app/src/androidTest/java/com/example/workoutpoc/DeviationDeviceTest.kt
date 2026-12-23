@@ -51,6 +51,17 @@ class DeviationDeviceTest {
 
     private fun click(text: String) { device.scrollToText(text).click(); device.waitForIdle() }
 
+    /** Chooses the RIR a work set needs; until then the button says so instead of recording the set. */
+    private fun chooseRir(rir: Int) {
+        device.scrollToText("RIR · repeticiones en reserva")
+        val missing = app.repository.state.value
+        click("Selecciona el RIR")
+        assertEquals("Nothing is recorded without a RIR", missing, app.repository.state.value)
+        val option = device.wait(Until.findObject(By.text("$rir")), 5_000)
+        assertNotNull("RIR $rir", option); option!!.click()
+        awaitState("RIR chosen") { it.values.rir == rir }
+    }
+
     private fun awaitState(message: String, condition: (WorkoutState) -> Boolean) {
         val end = SystemClock.elapsedRealtime() + 6_000
         while (SystemClock.elapsedRealtime() < end) {
@@ -64,10 +75,12 @@ class DeviationDeviceTest {
         val prescription = app.repository.state.value.plan
         click("Omitir serie")
         awaitState("Omitted") { it.records.singleOrNull()?.status == SetStatus.SKIPPED && it.index == 1 }
+        chooseRir(2)
         click("Completar serie")
         awaitState("Completed") { it.phase == Phase.Completed && it.records.size == 2 }
         click("Añadir serie extra de Sentadilla ficticia")
-        awaitState("Extra added") { it.phase == Phase.ActiveSet && it.plan.size == 3 && it.plan[2].extra }
+        // The extra set starts from the values of the last one, RIR included.
+        awaitState("Extra added") { it.phase == Phase.ActiveSet && it.plan.size == 3 && it.plan[2].extra && it.values.rir == 2 }
         click("Completar serie")
         awaitState("Extra recorded") { it.phase == Phase.Completed && it.records.size == 3 }
 
@@ -103,6 +116,7 @@ class DeviationDeviceTest {
         assertEquals(app.repository.state.value, onDisk)
         assertEquals(SetValues(30, 12, null), onDisk.values)
 
+        chooseRir(2)
         click("Completar serie")
         awaitState("Press 1 recorded") { it.records.singleOrNull()?.prescriptionId == "set-two-press-1" }
         click("Saltar descanso")
