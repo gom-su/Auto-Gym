@@ -5,7 +5,7 @@ on:
   pull_request:
     paths-ignore: ['docs/**', 'mcp/**', '**/*.md']
   push:
-    branches: [main, claude/ci-device-tests]
+    branches: [main]
     paths-ignore: ['docs/**', 'mcp/**', '**/*.md']
   workflow_dispatch:
     inputs:
@@ -83,7 +83,6 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          nproc; free -m; df -h /; lscpu | grep Model.name
       - name: Install the emulator
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$SYSTEM_IMAGE" > sdkmanager.log || { cat sdkmanager.log; exit 1; }

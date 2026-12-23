@@ -5,7 +5,8 @@
   run      runs classes on one emulator and records what happened to each test
   summary  joins the results of every shard; succeeds only if every class ran and nothing failed
 
-Used by .github/workflows/device-tests.yml. `run` also works on a local emulator, whose installed app it REMOVES.
+Used by .github/workflows/device-tests.yml. `run` REMOVES the installed app and empties Downloads: it has only been used on the
+emulators of that workflow.
 """
 import argparse
 import json
