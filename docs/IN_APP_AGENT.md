@@ -22,7 +22,7 @@ You need an active plan (**Agente › Planes de periodización**). Only the init
 
 ## Generate a saved week again
 
-**Regenerar con feedback** in the review of an approved week, or **Regenerar Semana N con lo que repetiste** on Hoy, asks Claude for a week that is already saved. It uses that week's own brief, so it also works when the week has not been started. The proposal must keep the saved week's ID. Approving it replaces the week and deletes its sessions, marks and repeats, from every attempt; the approval asks first.
+**Regenerar con feedback** in the review of an approved week, or **Regenerar Semana N con lo que repetiste** on Hoy, asks Claude for a week that is already saved. It uses that week's own brief, so it also works when the week has not been started. The proposal must keep the saved week's ID. Feedback over that proposal, while it is pending, asks for the same week again, never for the next one or a new plan. Approving it replaces the week and deletes its sessions, marks and repeats, from every attempt; the approval asks first.
 
 ## Finish a cycle and generate the next plan
 

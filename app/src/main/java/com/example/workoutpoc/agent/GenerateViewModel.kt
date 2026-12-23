@@ -123,11 +123,14 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
     fun regenerate(importId: String, feedback: String) = operation(generating = true) { regenerateNow(importId, feedback) }
 
     private suspend fun regenerateNow(importId: String, feedback: String) {
-        app.proposals.restore(); app.exchanges.restore()
+        app.proposals.restore(); app.exchanges.restore(); app.programs.restore()
         if (app.proposals.decisionFor(importId) != null) throw AgentException("Solo se regenera una propuesta pendiente.")
         val previous = app.exchanges.archive.value.packages.find { it.importId == importId && it.proposal != null }
             ?: throw AgentException("La propuesta ya no está guardada.")
-        startGeneration(feedback, supersedes = importId, regenerates = null, previous = previous.proposal)
+        val proposal = previous.proposal!!
+        // A version of a week that is already saved is made again as that week: the next one of the plan is another.
+        val saved = PlanOutlines.programWeeks(app.programs.library.value.programs.find { it.id == proposal.programId }).any { it.second.id == proposal.week.id }
+        startGeneration(feedback, supersedes = importId, regenerates = if (saved) proposal.programId to proposal.week.id else null, previous = proposal)
     }
 
     private suspend fun startGeneration(note: String, supersedes: String?, regenerates: Pair<String, String>?, previous: WeekProposal? = null) {
@@ -151,8 +154,9 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
                 PlanOutlines.regenerationBrief(outline, program, context.history.sessions, regenerates.second, weekProgress(program, states, annotations))
             }
         val contextJson = if (regenerates == null) defaultJson else WeekPrompts.compact.encodeToString(context.copy(nextWeeks = listOf(brief)))
-        val newCycle = regenerates == null && HomePlanner.summary(context.programs, context.outlines, states, annotations).cycleComplete
-        if (!newCycle && brief.status == BriefStatus.CYCLE_COMPLETE)
+        // Another version of a week is never a new plan, even when the cycle ended meanwhile.
+        val newCycle = regenerates == null && previous == null && HomePlanner.summary(context.programs, context.outlines, states, annotations).cycleComplete
+        if (!newCycle && previous == null && brief.status == BriefStatus.CYCLE_COMPLETE)
             throw AgentException("Termina de registrar los días de la última semana antes de generar el nuevo plan.")
         if (!newCycle && brief.status != BriefStatus.READY) throw AgentException(brief.message)
         app.proposals.restore(); app.exchanges.restore()

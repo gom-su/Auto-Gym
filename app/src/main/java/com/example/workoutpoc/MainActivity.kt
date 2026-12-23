@@ -311,8 +311,12 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(generateUi.savedImportId) { generateUi.savedImportId?.let(proposalModel::follow) }
                 com.example.workoutpoc.proposal.ProposalScreen(proposalState, proposalUi, { nav.back(); programModel.restore() },
                     proposalModel::refresh, { importId ->
-                        // Leaving a review drops a regeneration that failed or was cancelled there, not one in progress.
-                        if (!generateUi.busy && generateUi.questions == null) generateModel.cancelRegeneration()
+                        // Leaving a review drops a regeneration that failed or was cancelled there: not one in progress, nor
+                        // the week that Hoy asked to generate again and still waits in Generar siguiente semana.
+                        val open = proposalUi.selected
+                        val askedHere = open != null && (generateUi.regeneratingId == open || generateUi.regeneratingWeekId != null &&
+                            proposalState.decisions.any { it.importId == open && it.weekId == generateUi.regeneratingWeekId })
+                        if (askedHere && !generateUi.busy && generateUi.questions == null) generateModel.cancelRegeneration()
                         proposalModel.select(importId)
                     }, proposalModel::approve, proposalModel::reject, proposalModel::saveRules,
                     proposalModel::addExpectation, proposalModel::setManualOutcome, proposalModel::previewReplacement,
