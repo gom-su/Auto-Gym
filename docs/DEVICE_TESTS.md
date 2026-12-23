@@ -25,6 +25,17 @@ Compose screens are long lazy lists, so tests must not assume a target is on scr
 
 It sets the PIN `1234` on the device, locks it, taps the real buttons and checks the stored state while the phone stays locked ([behavior](LOCK_SCREEN.md)). The PIN is removed afterwards even when a test fails; if the run is killed, remove it with `adb shell locksettings clear --old 1234`. Run it only on an emulator without a screen lock of its own.
 
+## Status (2026-12-23)
+
+Every class was run on its own clean install (API 36 emulator) with `main` at `076b605`; the classes changed since then, by `main` or by these fixes, were run again with `main` at `2a205e0`. All cases pass, except three that are opt-in and skip themselves: `ExchangeFreshInstallTest` and the two watch cases of `SessionSurfaceDeviceTest`. No failure was an app bug. The tests were corrected:
+
+- **RIR.** Since 2026-11-12 a completed work set needs a RIR, and the app does not record one without it. `PlannedSessionDeviceTest`, `DeviationDeviceTest`, `CatalogDeviceTest`, `PerformanceChartDeviceTest` and `StagnationDeviceTest` still completed sets without it, and `HomeDeviceTest` prepared an empty session without noticing. A test that records a work set must send `SelectRir` first, or choose it on screen.
+- **List position.** Closing a review returns to where the list was. `ExchangeDeviceTest` expected the field at the top to be on screen, which was only true with a short archive: it failed after `ProposalDeviceTest`, which leaves a package saved.
+- **Slow first start.** `openDemo()` pressed Back when the app had not drawn within 1.5 s, which closed it on the first start after installing (2.6 s in the failing run). It now waits for the first screen. This affected `WorkoutDeviceTest` and `NotificationLatencyTest`, not on every run.
+- **Bubble.** One `SessionSurfaceDeviceTest` case took the panel's card for the bubble, because both name the next exercise. It now waits for the bubble itself.
+
+`HomeDeviceTest`, `HomeWeekDeviceTest` and one `PlannedSessionDeviceTest` case skip themselves when a plan is active. Run them on a clean install: with seeded data the run ends in OK without having checked them.
+
 ## Status (2026-11-07)
 
 - **After the design-system update ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)):** a full run on a warm emulator passed 20 of 21, including the picker classes and `WorkoutDeviceTest`. The one failure, `ExchangeDeviceTest.contextPrivacyClipboardAndLocalGeneration`, read the clipboard before the asynchronous copy finished; it now waits for the new copy and passed 4 runs of 4 alone. `AdherenceDeviceTest` needed the `freshTree()` cache refresh described above.
