@@ -23,6 +23,7 @@ import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.regex.Pattern
 
 /** Native RemoteViews, WindowManager and editor checks on the emulator; prior session data is restored. */
 @RunWith(AndroidJUnit4::class)
@@ -264,8 +265,10 @@ class SessionSurfaceDeviceTest {
             screenshot("overlay-another-exercise")
             // The bubble may be all that is on screen, so it says it too.
             click("collapse")
-            assertNotNull(device.wait(Until.findObject(By.descContains("Cambia el ejercicio: Jalón")), 5_000))
-            device.findObject(By.descContains("Burbuja de entrenamiento"))!!.click()
+            // The panel's card has the same words until the bubble replaces it, so both are asked of one view.
+            val bubble = device.wait(Until.findObject(By.desc(Pattern.compile("Burbuja de entrenamiento.*Cambia el ejercicio: Jalón.*", Pattern.DOTALL))), 5_000)
+            assertNotNull("The bubble names the other exercise", bubble)
+            bubble!!.click()
             click("overlay_skip")
             await("First set of the other exercise") { app.repository.state.value.phase == Phase.ActiveSet }
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "overlay_change_label").text("Otro ejercicio")), 5_000))
