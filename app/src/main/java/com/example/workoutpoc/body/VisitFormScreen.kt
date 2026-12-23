@@ -198,7 +198,7 @@ private fun ValueRow(field: VisitField, form: VisitForm, showErrors: Boolean, la
                 selectAll -> { selectAll = false; edited = shown.copy(selection = TextRange(0, text.length)) }
                 else -> edited = new.copy(text = typed)
             }
-        }, singleLine = true, isError = problem != null, suffix = { Text(field.unit.label) },
+        }, singleLine = true, isError = problem != null, suffix = { Text("$NBSP${field.unit.label}") },
             // The tighter line keeps the field at 56 dp, so every row and the results fit above the keyboard.
             textStyle = MaterialTheme.typography.titleLarge.tabular().copy(textAlign = TextAlign.End, lineHeight = 24.sp),
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = color, unfocusedTextColor = color),
