@@ -33,7 +33,7 @@ class RestAlertDeviceTest {
     private lateinit var previous: Pair<WorkoutState, WorkoutHistory>
     private var session = 0
     private val source = SessionSource("alert-program", "Prueba", "block", "week", "Semana", 1, "day", "Día")
-    private val plan = (1..3).map { PlannedSet("Remo", it, 3, 400, 12, null, "row-$it", "row", restSeconds = REST, setType = SetType.APPROACH) }
+    private val plan = (1..4).map { PlannedSet("Remo", it, 4, 400, 12, null, "row-$it", "row", restSeconds = REST, setType = SetType.APPROACH) }
 
     private fun shell(command: String): String = device.executeShellCommand(command)
 
@@ -96,9 +96,10 @@ class RestAlertDeviceTest {
         .filter { "|" in it && pkg in it }.map { it.trim().replace(Regex(" +"), " ").substringBefore(" | played") }.sorted()
 
     private fun assertDropped(mode: String, status: String) {
-        val before = history().size
+        // Not the count: the system keeps only the latest vibrations of each kind.
+        val before = history().lastOrNull()
         rest()
-        await("$mode: the system should record an ignored vibration") { history().size > before }
+        await("$mode: the system should record an ignored vibration") { history().lastOrNull() != before }
         assertTrue("$mode: ${history().last()}", history().last().let { status in it && "usage: ALARM" in it })
         assertFalse(mode, vibrating())
     }
