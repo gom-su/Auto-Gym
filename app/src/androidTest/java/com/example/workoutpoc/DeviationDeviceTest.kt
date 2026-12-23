@@ -88,6 +88,8 @@ class DeviationDeviceTest {
         awaitState("Extra recorded") { it.phase == Phase.Completed && it.records.size == 3 }
 
         click("Editar serie 2")
+        // On a slow device the first text field found would still be the session comment behind the editor.
+        assertNotNull(device.wait(Until.findObject(By.text("Guardar cambios")), 10_000))
         val notes = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
         assertNotNull(notes); notes!!.text = "Nota ficticia de dispositivo"
         click("Guardar cambios")

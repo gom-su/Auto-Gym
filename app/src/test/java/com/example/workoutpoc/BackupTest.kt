@@ -179,6 +179,21 @@ class BackupTest {
         assertEquals(data, BackupCodec.decode(old).data)
     }
 
+    @Test fun `a set planned in kilos and recorded in pounds above the limit in kilos restores as it was`() = runTest {
+        val data = rich()
+        val session = data.history.sessions.single()
+        val step = session.plan.first().copy(unit = WeightUnit.KG, weightTenths = 1400, weightStepTenths = 25, maxWeightTenths = 5000)
+        fun recorded(unit: WeightUnit?) = data.copy(history = WorkoutHistory(sessions = listOf(session.copy(plan = listOf(step) + session.plan.drop(1),
+            records = listOf(session.records.first().copy(values = SetValues(6000, 12, 2), recordedUnit = unit)) + session.records.drop(1)))))
+        val pounds = recorded(WeightUnit.LB)
+        val device = Device(folder.newFolder())
+        try {
+            device.backup.restore(BackupCodec.decode(BackupCodec.encode(pounds, date, app)).data, device.backup.snapshot())
+            assertEquals(pounds, device.readFiles())
+        } finally { device.close() }
+        try { BackupCodec.decode(BackupCodec.encode(recorded(null), date, app)); fail("600 kg is over the limit of the plan") } catch (_: Exception) { }
+    }
+
     @Test fun `corrupt unknown future and interchange files are rejected before restore`() = runTest {
         val encoded = BackupCodec.encode(rich(), date, app)
         val bad = listOf(encoded.take(encoded.length / 2), "not JSON", "[]", fixture("training-context-v1.json"),
