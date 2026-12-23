@@ -60,13 +60,14 @@ internal fun DecisionBar(evaluation: ProposalEvaluation, replacing: Boolean, ena
     val exists = evaluation.blocking.any { it.code == "WEEK_EXISTS" }
     ActionBar {
         Text(when {
-            replacing && blocks == 0 -> "Se borran las sesiones registradas de esa semana. No se puede deshacer."
+            // Says how many recorded sessions are deleted with the saved week.
+            replacing && blocks == 0 -> evaluation.issues.firstOrNull { it.code == "WEEK_REPLACEMENT" }?.plain ?: "Reemplaza la semana guardada. No se puede deshacer."
             exists && blocks == 1 -> "Esta semana ya está guardada con otro contenido."
             blocks > 0 -> if (blocks == 1) "No se puede aprobar: hay 1 bloqueo por resolver." else "No se puede aprobar: hay $blocks bloqueos por resolver."
             else -> "Al aprobarla se añade a tu programa. Lo demás no cambia."
         }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (replacing) TwoActions({ Other("Cancelar reemplazo", { onReplacePreview(false) }, it, enabled) }) {
-            Main("Confirmar reemplazo y borrar registros", onApprove, it, enabled && evaluation.canApprove, destructive = true) }
+            Main("Confirmar reemplazo", onApprove, it, enabled && evaluation.canApprove, destructive = true) }
         else TwoActions({ Other("Regenerar con feedback", onFeedback, it, enabled) }) {
             if (exists) Main("Reemplazar…", { onReplacePreview(true) }, it, enabled) else Main("Aprobar semana", onApprove, it, enabled && evaluation.canApprove) }
     }

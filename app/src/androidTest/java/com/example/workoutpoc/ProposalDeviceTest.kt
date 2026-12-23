@@ -74,7 +74,7 @@ class ProposalDeviceTest {
         assertTrue(device.hasObject(By.text("Regenerar con feedback")))
         // The change is told once, as before and after, with its warning beside it.
         device.scrollToText("La carga sube 33")
-        assertEquals(1, device.findObjects(By.textStartsWith("3 → 4")).size)
+        assertEquals(1, device.findObjects(By.textStartsWith("posición 3 → 4")).size)
         device.clickText("Aprobar semana")
         val end2 = SystemClock.elapsedRealtime() + 6_000
         while (app.proposals.state.value.decisions.none { it.importId == importId } && SystemClock.elapsedRealtime() < end2) SystemClock.sleep(100)
@@ -83,7 +83,7 @@ class ProposalDeviceTest {
         assertNotNull(saved.programs.single { it.id == "proposal-device-program" }.findDay(weekId, "$weekId-day"))
         // AG-07: explained changes; AG-03: the decision is reviewable afterwards in the history, with the accepted warnings.
         device.scrollToText("Aprobada el")
-        assertNotNull(device.scrollToText("3 → 4"))
+        assertNotNull(device.scrollToText("posición 3 → 4"))
         assertNotNull(device.scrollToText("Avisos que aceptaste"))
         device.clickText("Ver todas las propuestas")
         device.scrollToText("Historial de decisiones")

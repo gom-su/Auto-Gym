@@ -182,7 +182,7 @@ private fun ProposalDetail(state: ProposalState, ui: ProposalUiState, importId: 
         message = ui.message ?: generation.message.takeIf { mine }, listState = list, drillUp = true,
         bottomBar = if (evaluation == null || review == null) null else ({
             when {
-                running || questions != null -> RegeneratingBar(questions?.size ?: 0, { scope.launch { list.animateScrollToItem(0) } }, regeneration.stop)
+                running || questions != null -> RegeneratingBar(if (running) 0 else questions?.size ?: 0, { scope.launch { list.animateScrollToItem(0) } }, regeneration.stop)
                 writing && canAsk -> FeedbackBar(feedback, { feedback = it }, generation.key.present || !generation.ready,
                     generation.ready && (generation.busy || generation.questions != null), !ui.busy && generation.ready, approved,
                     regeneration.addKey, { writing = false }) {

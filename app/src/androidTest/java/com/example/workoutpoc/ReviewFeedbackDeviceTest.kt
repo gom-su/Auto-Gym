@@ -43,7 +43,8 @@ class ReviewFeedbackDeviceTest {
             scenario.onActivity { activity -> activity.setContent { AutoGymTheme {
                 ProposalScreen(ProposalState(), ui, {}, {}, {}, { approved++ }, {}, {}, generation = generation, regeneration = RegenerationActions(
                     proposal = { id, text -> sent += id to text; generation = generation.copy(busy = true, generating = true, regeneratingId = id) },
-                    answer = { answered += it; generation = generation.copy(busy = true, generating = true, questions = null) },
+                    // The questions stay until the reply arrives, so a failed answer can be sent again.
+                    answer = { answered += it; generation = generation.copy(busy = true, generating = true) },
                     stop = { generation = generation.copy(busy = false, generating = false, questions = null, message = "Generación cancelada.") }))
             } } }
             shown("Aprobar semana")
