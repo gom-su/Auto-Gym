@@ -109,7 +109,7 @@ class ProgramDeviceTest {
         click("Ver todos los programas")
         edit("{}")
         click("Revisar contenido")
-        assertTrue(device.wait(Until.hasObject(By.textContains("JSON incompatible")), 5_000))
+        assertNotNull(device.awaitFresh(By.textContains("JSON incompatible"), 5_000))
         edit(fixture)
         click("Revisar contenido")
         click("Cancelar importación")

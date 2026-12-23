@@ -226,7 +226,7 @@ class SessionSurfaceDeviceTest {
         click("overlay_reduce"); await("First rest adjustment") { app.repository.state.value.openRestSegment?.configuredSeconds == 60 }
         click("overlay_reduce")
         await("Wait should start") { app.repository.state.value.runningWait != null }
-        assertNotNull(device.wait(Until.findObject(By.text("Terminar espera")), 3_000))
+        assertNotNull(device.awaitFresh(By.text("Terminar espera"), 3_000))
         SystemClock.sleep(1_500)
         screenshot("overlay-machine-wait")
         click("overlay_wait")
@@ -266,12 +266,12 @@ class SessionSurfaceDeviceTest {
             // The bubble may be all that is on screen, so it says it too.
             click("collapse")
             // The panel's card has the same words until the bubble replaces it, so both are asked of one view.
-            val bubble = device.wait(Until.findObject(By.desc(Pattern.compile("Burbuja de entrenamiento.*Cambia el ejercicio: Jalón.*", Pattern.DOTALL))), 5_000)
+            val bubble = device.awaitFresh(By.desc(Pattern.compile("Burbuja de entrenamiento.*Cambia el ejercicio: Jalón.*", Pattern.DOTALL)), 5_000)
             assertNotNull("The bubble names the other exercise", bubble)
             bubble!!.click()
             click("overlay_skip")
             await("First set of the other exercise") { app.repository.state.value.phase == Phase.ActiveSet }
-            assertNotNull(device.wait(Until.findObject(By.res(pkg, "overlay_change_label").text("Otro ejercicio")), 5_000))
+            assertNotNull(device.awaitFresh(By.res(pkg, "overlay_change_label").text("Otro ejercicio"), 5_000))
             assertNull("The card is the heading", device.findObject(By.res(pkg, "overlay_title")))
             assertEquals("Not again when the panel is reopened", listOf("Cambia", "Otro"), announced.map { it.substringBefore(' ') })
             click("overlay_complete")
@@ -294,7 +294,7 @@ class SessionSurfaceDeviceTest {
         assertEquals("45 kg", shown("overlay_weight")!!.text)
         assertEquals("+5 kg", shown("overlay_weight_delta")!!.text)
         click("overlay_weight_minus")
-        assertNotNull(device.wait(Until.findObject(By.res(pkg, "overlay_weight_delta").text("+2,5 kg")), 5_000))
+        assertNotNull(device.awaitFresh(By.res(pkg, "overlay_weight_delta").text("+2,5 kg"), 5_000))
         click("overlay_weight_minus")
         assertTrue("Back to the previous load", device.wait(Until.gone(By.res(pkg, "overlay_weight_delta")), 5_000))
     }
@@ -332,7 +332,7 @@ class SessionSurfaceDeviceTest {
         shade()
         click("machine_wait")
         await("Notification should start wait") { app.repository.state.value.runningWait != null }
-        assertNotNull(device.wait(Until.findObject(By.text("Terminar espera")), 3_000))
+        assertNotNull(device.awaitFresh(By.text("Terminar espera"), 3_000))
         SystemClock.sleep(1_500)
         screenshot("notification-machine-wait")
         click("machine_wait")

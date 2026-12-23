@@ -68,7 +68,7 @@ class BodyMeasurementDeviceTest {
     /** Types with the keyboard into the focused field, whose previous value is selected, and moves on as "Siguiente" does. */
     private fun typeAndGoOn(value: String) {
         device.executeShellCommand("input text $value"); device.waitForIdle()
-        assertTrue("$value replaces the previous one", device.wait(Until.hasObject(By.clazz("android.widget.EditText").focused(true).text(value.replace('.', ','))), 3_000))
+        assertNotNull("$value replaces the previous one", device.awaitFresh(By.clazz("android.widget.EditText").focused(true).text(value.replace('.', ',')), 3_000))
         device.pressEnter(); device.waitForIdle()
     }
 
@@ -85,7 +85,7 @@ class BodyMeasurementDeviceTest {
         typeAndGoOn("80.6"); typeAndGoOn("22,4")
         // Muscle has not changed: "Siguiente" accepts it. The masses follow what is typed.
         device.pressEnter(); device.waitForIdle()
-        assertTrue(device.wait(Until.hasObject(By.text("18,1${NBSP}kg")), 3_000))
+        assertNotNull(device.awaitFresh(By.text("18,1${NBSP}kg"), 3_000))
         typeAndGoOn("8")
 
         val saved = awaitStored("Whole visit") { it.size == 9 }.takeLast(4)
@@ -124,7 +124,7 @@ class BodyMeasurementDeviceTest {
         assertFalse("The message of the earlier save is gone", device.hasObject(By.text("Medición guardada.")))
         device.setFieldText("812")
         device.clickText("Guardar cambios")
-        assertNotNull("The missing comma is explained", device.wait(Until.findObject(By.textContains("¿Querías decir 81,2?")), 5_000))
+        assertNotNull("The missing comma is explained", device.awaitFresh(By.textContains("¿Querías decir 81,2?"), 5_000))
         device.setFieldText("80,9")
         device.clickText("Guardar cambios")
         assertEquals(visit.copy(value = 80.9), awaitStored("Corrected in place") { all -> all.last().value == 80.9 }.last())

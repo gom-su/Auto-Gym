@@ -54,7 +54,7 @@ class PlannedSessionDeviceTest {
     }
 
     private fun find(selector: BySelector, what: String): UiObject2 =
-        device.wait(Until.findObject(selector), 6_000) ?: run { fail("Missing: $what"); throw AssertionError() }
+        device.awaitFresh(selector, 6_000) ?: run { fail("Missing: $what"); throw AssertionError() }
 
     private fun scrollTo(text: String): UiObject2 = device.scrollToText(text)
 
