@@ -352,7 +352,8 @@ internal class PastSessionEditorState(val session: SessionSummary, private val z
     /** How much each total changes with what is typed, item by item, as the domain will apply it. */
     fun totalsDelta(): Delta {
         val setDelta = sets.indices.sumOf { change(sets[it].duration, initialSets[it].duration) }
-        val cardioDelta = cardio.indices.filter { session.cardio[it].plannedCardioId != null }
+        // Cardio recorded without the timer has no measured time behind it to change.
+        val cardioDelta = cardio.indices.filter { session.cardio[it].plannedCardioId != null && !session.cardio[it].withoutTimer }
             .sumOf { change(cardio[it].duration, initialCardio[it].duration) }
         return Delta(if (times.measured) setDelta + cardioDelta else 0,
             rests.indices.sumOf { change(rests[it].real, initialRests[it].real) },

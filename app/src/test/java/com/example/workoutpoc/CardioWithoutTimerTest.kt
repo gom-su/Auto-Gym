@@ -7,6 +7,7 @@ import com.example.workoutpoc.data.*
 import com.example.workoutpoc.domain.*
 import com.example.workoutpoc.exchange.*
 import com.example.workoutpoc.history.HistoryCsv
+import com.example.workoutpoc.history.PastSessionEditorState
 import com.example.workoutpoc.history.summarize
 import com.example.workoutpoc.home.HomePlanner
 import com.example.workoutpoc.planning.*
@@ -14,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.TimeZone
 
 /** Cardio done without the timer counts like timed cardio, and nothing in it looks measured. */
@@ -86,7 +88,7 @@ class CardioWithoutTimerTest {
         repo.restore(); at(100); record(dayD)
         val s = repo.archived.value.sessions.single()
         val row = HistoryCsv.encode(listOf(s), repo.state.value, START + now).trim().lines().last()
-        assertTrue(row, row.contains(",COMPLETED,cardio,") && row.endsWith(",Bicicleta,2700,,"))
+        assertTrue(row, row.contains(",COMPLETED,cardio,") && row.endsWith(",Bicicleta,2700,,,1"))
 
         val result = s.toSessionResult()!!
         assertEquals(PerformanceStatus.COMPLETED, result.status)
@@ -207,6 +209,19 @@ class CardioWithoutTimerTest {
         val edited = repo.archived.value.sessions.single()
         assertEquals(1200, edited.cardio.single { it.plannedCardioId != null }.durationSeconds)
         assertEquals(s.timing, edited.timing); assertEquals(s.endedAtMillis, edited.endedAtMillis)
+    }
+
+    @Test fun `the editor's preview adds the time that saving will add, so none for cardio without the timer`() = runTest {
+        repo.restore(); trainSets(dayA); now += 2_000; go(WorkoutEvent.FinishWorkout); go(WorkoutEvent.ResetDemo)
+        record(dayA)
+        fun preview(s: WorkoutState) = PastSessionEditorState(summarize(s, now), ZoneOffset.UTC, null).apply {
+            cardio[0] = cardio[0].copy(duration = "20:00")
+        }.totalsDelta().activity
+        val s = repo.archived.value.sessions.single()
+        assertTrue(s.timing!!.segments.isNotEmpty())
+        assertEquals(0L, preview(s))
+        val timed = s.copy(cardio = s.cardio.map { it.copy(withoutTimer = false) })
+        assertEquals((1200 - timed.cardio.single().durationSeconds!!) * 1000L, preview(timed))
     }
 
     @Test fun `Hoy offers the missing cardio of the week just finished until the next one starts or it was closed`() = runTest {

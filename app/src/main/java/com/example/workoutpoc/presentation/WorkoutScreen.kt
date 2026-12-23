@@ -147,7 +147,7 @@ private fun SessionHeader(state: WorkoutState, plan: List<PlannedSet>, source: S
         },
             style = MaterialTheme.typography.headlineMedium)
         SupportingText(if (source == null) "3 ejercicios · 7 series · descansos de 10 s"
-            else "${source.programName} · ${source.weekName} · ${source.dayName}\n" +
+            else "${source.programName} · ${source.weekLabel} · ${source.dayName}\n" +
                 listOfNotNull("${plan.distinctBy { it.exerciseId to it.exercise }.size} ejercicios · ${plan.size} series".takeIf { plan.isNotEmpty() },
                     "${state.cardioPlan.size} de cardio".takeIf { state.cardioPlan.isNotEmpty() }).joinToString(" · "))
     }

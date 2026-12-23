@@ -2,6 +2,9 @@ package com.example.workoutpoc.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -11,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -29,21 +33,23 @@ import com.example.workoutpoc.ui.*
 import com.example.workoutpoc.ui.theme.Spacing
 
 /** Where Hoy's rows lead; MainActivity maps each to a tab or screen. */
-enum class HomeLink { Plan, Proposals, Questions, Exchange, Body, Generate }
+enum class HomeLink { Plan, Proposals, Questions, Exchange, Body, Generate, RegenerateWeek }
 
-/** What Hoy can write: declarations about a planned day that is not trained here. */
+/** What Hoy can write: declarations about a planned day that is not trained here, and a week starting over. */
 class HomeActions(
     val closeWeek: (CurrentWeek) -> Unit,
     val setNotPerformed: (CurrentWeek, SessionPlan, Boolean) -> Unit,
     val recordCardio: (PendingCardio, seconds: Int, atMillis: Long) -> Unit,
+    val repeatWeek: (RepeatableWeek) -> Unit,
+    val cancelRepeat: (RepeatableWeek) -> Unit,
     val undo: () -> Unit
 )
 
 /**
  * The Hoy tab: what to do now. A loaded or running session comes first. Otherwise the next day of the current week,
  * in order, with one button to train it; the week strip picks another day. What was not trained here is settled with
- * quiet actions: cardio done without the timer, a day not performed, the whole week closed. Below: what is waiting for you
- * (Pendiente) and this week's progress. The demo is never offered here (it lives in Ajustes).
+ * quiet actions: cardio done without the timer, a day not performed, and, for the whole week, closing it or repeating it.
+ * Below: what is waiting for you (Pendiente) and this week's progress. The demo is never offered here (it lives in Ajustes).
  */
 @Composable
 fun HomeScreen(
@@ -54,11 +60,14 @@ fun HomeScreen(
     // Only a running session takes over the card. A finished or prepared one is a row: the next day still comes first.
     val loaded = state.phase.inProgress
     val week = home.summary?.week
-    var chosen by rememberSaveable(week?.week?.id) { mutableStateOf<String?>(null) }
+    var chosen by rememberSaveable(week?.week?.id, week?.attempt) { mutableStateOf<String?>(null) }
     val shown: SessionPlan? = week?.days?.find { it.day.id == chosen }?.day ?: week?.next
     val shownDay: DayAdherence? = week?.days?.find { it.day.id == shown?.id }
     val enabled = ready && !home.busy
-    var closing by rememberSaveable(week?.week?.id) { mutableStateOf(false) }
+    var closing by rememberSaveable(week?.week?.id, week?.attempt) { mutableStateOf(false) }
+    // The week that can start over: the one shown, or the one just finished while the next has no records.
+    val repeatable = home.summary?.repeatable
+    var repeating by rememberSaveable(repeatable?.week?.id, repeatable?.attempt) { mutableStateOf(false) }
     // The day whose cardio is being recorded: of this week, or the pending one of the week just finished.
     var cardioOf by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingCardio = home.summary?.pendingCardio
@@ -72,14 +81,14 @@ fun HomeScreen(
         if (loaded) item { SessionCard(state, ready, onSession) }
         else when {
             state.phase == Phase.Completed -> item { NavRow("Ver resumen de ${source?.dayName ?: "la demo"}", onSession, icon = AppIcons.CheckCircle,
-                supporting = source?.let { "${it.programName} · ${it.weekName} · terminada" } ?: "Demo terminada") }
+                supporting = source?.let { "${it.programName} · ${it.weekLabel} · terminada" } ?: "Demo terminada") }
             source != null -> item { NavRow("Sesión preparada: ${source.dayName}", onSession, icon = AppIcons.Fitness,
-                supporting = "${source.programName} · ${source.weekName} · sin empezar") }
+                supporting = "${source.programName} · ${source.weekLabel} · sin empezar") }
         }
         if (!loaded && week != null) item {
             ContentCard {
                 Eyebrow(listOfNotNull("SEMANA ${week.number}" + (week.planWeeks?.let { " DE $it" } ?: ""), week.block.name.uppercase(),
-                    if (week.deload) "DESCARGA" else null).joinToString(" · "))
+                    if (week.deload) "DESCARGA" else null, if (week.attempt > 1) "INTENTO ${week.attempt}" else null).joinToString(" · "))
                 if (shown == null) {
                     Text("Semana registrada", style = MaterialTheme.typography.titleLarge)
                     SupportingText("Todos los días tienen registro. Elige un día para repetirlo o pide la semana siguiente al agente.")
@@ -116,6 +125,10 @@ fun HomeScreen(
                     SupportingText("Importa un programa en Plan, o activa un plan de varias semanas y pide la semana 1 al agente.")
                     PrimaryAction("Ir a Plan", { onLink(HomeLink.Plan) }, icon = AppIcons.Calendar)
                 }
+                // The week just finished can still start over before the next one is asked for.
+                repeatable?.weekActions(shown = null, { repeating = true }, { actions.cancelRepeat(repeatable) }).orEmpty().forEach { (text, action) ->
+                    QuietAction(text, action, enabled = enabled, icon = AppIcons.Refresh, fill = true)
+                }
             }
         }
         if (week != null) item { WeekStrip(week.days, shown?.id, week.next?.id, enabled = !loaded) { chosen = it } }
@@ -123,12 +136,15 @@ fun HomeScreen(
             // The last waiting day has no mark of its own: closing the week is the same, and it says what follows.
             val marked = shownDay.status == DayStatus.NOT_PERFORMED && shownDay.sessions == 0
             val markable = shownDay.waiting && week.waiting.size > 1
+            val ofWeek = repeatable?.weekActions(week, { repeating = true }, { actions.cancelRepeat(repeatable) }).orEmpty() +
+                ((if (repeatable == null || repeatable.week.id == week.week.id) "Cerrar semana" else "Cerrar ${week.week.name}") to { closing = true })
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = if (marked || markable) Arrangement.SpaceBetween else Arrangement.End) {
                 if (marked)
                     QuietAction("Quitar «no realizado» de ${shown.name}", { actions.setNotPerformed(week, shown, false) }, enabled = enabled)
                 else if (markable)
                     QuietAction("Marcar ${shown.name} como no realizado", { chosen = null; actions.setNotPerformed(week, shown, true) }, enabled = enabled)
-                QuietAction("Cerrar semana", { closing = true }, enabled = enabled)
+                if (ofWeek.size == 1) QuietAction(ofWeek.single().first, ofWeek.single().second, enabled = enabled)
+                else WeekMenu(ofWeek, enabled)
             }
         }
         val missing = pendingCardio?.takeIf { !loaded && it.day.day.id != shown?.id }
@@ -136,6 +152,9 @@ fun HomeScreen(
             if (home.summary?.cycleComplete == true)
                 add(Triple("Generar nuevo plan de 12 semanas", AppIcons.Agent, HomeLink.Generate))
             if (home.pendingProposals > 0) add(Triple(plural(home.pendingProposals, "propuesta por revisar", "propuestas por revisar"), AppIcons.Bolt, HomeLink.Proposals))
+            if (!loaded && home.pendingProposals == 0) home.summary?.outdated?.let {
+                add(Triple("Regenerar ${it.week.name} con lo que repetiste", AppIcons.Agent, HomeLink.RegenerateWeek))
+            }
             if (home.openQuestions > 0) add(Triple(plural(home.openQuestions, "pregunta del agente sin responder", "preguntas del agente sin responder"), AppIcons.Question, HomeLink.Questions))
             if (!loaded && week == null && home.summary?.weekToPlan != null && home.summary.program != null)
                 add(if (home.summary.outline != null) Triple("Generar la semana ${home.summary.weekToPlan} con el agente", AppIcons.Agent, HomeLink.Generate)
@@ -162,8 +181,10 @@ fun HomeScreen(
     if (loaded) return
     if (closing && week != null && week.waiting.isNotEmpty()) CloseWeekDialog(week, canGenerate = home.summary.outline != null,
         onDismiss = { closing = false }) { closing = false; actions.closeWeek(week) }
+    if (repeating && repeatable?.canRepeat == true) RepeatWeekDialog(repeatable, proposalPending = home.pendingProposals > 0,
+        onDismiss = { repeating = false }) { repeating = false; actions.repeatWeek(repeatable) }
     val target = cardioOf?.let { id ->
-        week?.days?.find { it.day.id == id }?.let { PendingCardio(week.program, week.week, it) } ?: pendingCardio?.takeIf { it.day.day.id == id }
+        week?.days?.find { it.day.id == id }?.let { PendingCardio(week.program, week.week, it, week.attempt) } ?: pendingCardio?.takeIf { it.day.day.id == id }
     }?.takeIf { it.day.cardioRecordable }
     val prescription = target?.day?.day?.cardio
     if (target != null && prescription != null) key(target.day.day.id) {
@@ -180,10 +201,33 @@ private fun SessionCard(state: WorkoutState, ready: Boolean, onSession: () -> Un
     ContentCard {
         Eyebrow(if (source == null) "DEMO EN CURSO" else "SESIÓN EN CURSO")
         Text(source?.dayName ?: "Demo", style = MaterialTheme.typography.titleLarge)
-        source?.let { SupportingText("${it.programName} · ${it.weekName}") }
+        source?.let { SupportingText("${it.programName} · ${it.weekLabel}") }
         SupportingText(state.currentCardio?.let { "${it.modality} · cardio" } ?: ("Serie ${(state.index + 1).coerceAtMost(plan.size)} de ${plan.size}" +
             if (state.phase == Phase.Resting) " · descansando" else ""))
         PrimaryAction("Volver a la sesión", onSession, enabled = ready, icon = AppIcons.Play, tall = true)
+    }
+}
+
+/** Repeating this week, or taking its repeat back. It is named when the week Hoy shows is another one, or none. */
+private fun RepeatableWeek.weekActions(shown: CurrentWeek?, repeat: () -> Unit, cancel: () -> Unit): List<Pair<String, () -> Unit>> {
+    val same = shown?.week?.id == week.id
+    return listOfNotNull((if (same) "Repetir semana" else "Repetir ${week.name}").takeIf { canRepeat }?.let { it to repeat },
+        ("Cancelar la repetición" + if (same) "" else " de ${week.name}").takeIf { canCancel }?.let { it to cancel })
+}
+
+/** Everything that is about the whole week behind one quiet button, so Hoy keeps a single line of secondary actions. */
+@Composable
+private fun WeekMenu(actions: List<Pair<String, () -> Unit>>, enabled: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }, enabled = enabled,
+            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Opciones de la semana" }) {
+            Text("Opciones"); Spacer(Modifier.width(Spacing.xs))
+            Icon(AppIcons.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            actions.forEach { (text, action) -> DropdownMenuItem(text = { Text(text) }, onClick = { open = false; action() }) }
+        }
     }
 }
 

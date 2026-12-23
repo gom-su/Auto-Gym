@@ -242,6 +242,52 @@ class SessionDeletionTest {
         assertNull(deletion.preview("unknown"))
     }
 
+    @Test fun `in a repeated week the confirmation is about the attempt of the session`() = runTest {
+        restore()
+        val first = train("week-one", "day-one-a")
+        assertNull(deletion.preview(first)!!.attempt)
+        annotations.setAttempts(program.id, "week-one", 2)
+        repo.loadDay(program.findDay("week-one", "day-one-a", 2)!!)
+        go(WorkoutEvent.StartWorkout); repo.completeSet(); go(WorkoutEvent.SkipRest); repo.completeSet()
+        val second = repo.state.value.sessionId
+        deletion.preview(first)!!.let { assertEquals(listOf("Semana 1", 1, "Sin registro"), listOf(it.weekName, it.attempt, it.dayStatusAfter)) }
+        deletion.preview(second)!!.let { assertEquals(listOf("Semana 1 · intento 2", 2, "Sin registro"), listOf(it.weekName, it.attempt, it.dayStatusAfter)) }
+        assertTrue(deletion.delete(second))
+        assertEquals("the repeat stays open", DayStatus.NO_RECORD, status("week-one", "day-one-a"))
+        assertEquals(listOf(first), sessions().filter { it.source != null }.map { it.sessionId })
+    }
+
+    @Test fun `deleting a session of one attempt leaves the other attempt as it was`() = runTest {
+        restore()
+        suspend fun trainIn(attempt: Int, day: String): String {
+            time = time.copy(elapsedMillis = time.elapsedMillis + 3_600_000, wallMillis = time.wallMillis + 3_600_000)
+            assertEquals(LoadResult.LOADED, repo.loadDay(program.findDay("week-one", day, attempt)!!))
+            go(WorkoutEvent.StartWorkout); repo.completeSet(); go(WorkoutEvent.FinishWorkout)
+            return repo.state.value.sessionId
+        }
+        fun week() = adherence(listOf(program), sessions(), annotations.annotations.value).single { it.week.id == "week-one" }
+        val firstA = trainIn(1, "day-one-a")
+        annotations.setNotPerformed(DayRef(program.id, "week-one", "day-one-b"), true)
+        annotations.setAttempts(program.id, "week-one", 2)
+        val secondA = trainIn(2, "day-one-a"); val secondB = trainIn(2, "day-one-b")
+        val current = week(); val marks = annotationStore.data.value
+        assertEquals(2, current.attempt)
+
+        // The only session of the first attempt: the repeat is still the second one, with the same status.
+        assertTrue(deletion.delete(firstA))
+        assertEquals(current.days, week().days); assertEquals(2, week().attempt)
+        assertEquals(listOf(DayStatus.NO_RECORD, DayStatus.NOT_PERFORMED), week().earlier.single().days.map { it.status })
+
+        // And sessions of the current attempt, archived or still loaded: the first one keeps its status and marks.
+        val again = trainIn(1, "day-one-a")
+        val earlier = week().earlier
+        assertTrue(deletion.delete(secondA)); assertTrue(deletion.delete(secondB))
+        assertEquals(earlier, week().earlier); assertEquals(2, week().attempt)
+        assertTrue(week().days.all { it.status == DayStatus.NO_RECORD })
+        assertEquals(listOf(again), sessions().filter { it.source != null }.map { it.sessionId })
+        assertEquals(marks, annotationStore.data.value)
+    }
+
     @Test fun `cardio only and demo sessions can be deleted`() = runTest {
         restore()
         go(WorkoutEvent.StartWorkout); repo.completeSet(); go(WorkoutEvent.FinishWorkout)
