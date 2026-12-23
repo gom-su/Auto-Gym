@@ -53,6 +53,7 @@ It says nothing in these cases rather than guess:
 2026-12-23, API 36 emulator, synthetic data, reading the status of each vibration from `dumpsys vibrator_manager`:
 
 - The previous build in silent mode, in both Do Not Disturb modes that allow alarms and in total silence: `ignored_for_ringer_mode` or `ignored_app_ops`.
-- `RestAlertDeviceTest`: ringer modes, Do Not Disturb modes, the screen off, every way to stop it, the notice and the request used before Android 13 (sent to the same Android 16 phone).
+- The current build: every row of the table except "No vibrator", continuing with **OK** each time.
+- `RestAlertDeviceTest` passed for Do Not Disturb, every way to stop it in silent mode, the unreadable alarm setting and the request used before Android 13 (sent to the same Android 16 phone). Its cases for all ringer modes in a row, the screen off and the notice needed corrections and are still to be run again.
 
 Not checked: a physical phone, any Samsung device, and Android versions other than 16.

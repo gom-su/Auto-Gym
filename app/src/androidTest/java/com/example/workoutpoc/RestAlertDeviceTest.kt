@@ -77,7 +77,7 @@ class RestAlertDeviceTest {
         assertEquals(Phase.Resting, resting.phase)
         runBlocking { app.repository.replaceAll(resting, previous.second, allowInProgress = true) }
         app.startActivity(Intent(app, MainActivity::class.java).setAction("EDIT").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-        assertTrue(device.wait(Until.hasObject(By.pkg(pkg).depth(0)), 8_000))
+        assertTrue("The app did not open", device.wait(Until.hasObject(By.pkg(pkg).depth(0)), 20_000))
         ContextCompat.startForegroundService(app, Intent(app, WorkoutOverlayService::class.java).setAction(WorkoutOverlayService.HIDE))
     }
 
@@ -128,12 +128,12 @@ class RestAlertDeviceTest {
 
     @Test fun inSilentModeItVibratesWithTheScreenOff() {
         shell("cmd audio set-ringer-mode SILENT")
-        rest(REST - 5)
-        SystemClock.sleep(1_500)
+        // Time enough to open the app and turn the screen off before the rest ends.
+        rest(REST - 12)
         device.sleep()
         SystemClock.sleep(1_000)
         assertFalse("The screen must be off", device.isScreenOn); assertFalse("The rest is not over yet", vibrating())
-        await("Vibrating with the screen off", 10_000) { vibrating() }
+        await("Vibrating with the screen off", 20_000) { vibrating() }
         assertFalse(device.isScreenOn)
         dispatch(WorkoutEvent.ConfirmRest)
         await("Stopped with the screen off", 1_500) { !vibrating() }
@@ -166,6 +166,8 @@ class RestAlertDeviceTest {
         shell("settings put system vibrate_on 0")
         assertDropped("Vibration off", "ignored_for_settings")
         val text = RestAlertBlock.VIBRATION_OFF.message
+        // "EDIT" opens the session under its quick-record sheet; close the sheet to read the session.
+        assertNotNull(device.awaitFresh(By.text("Registro rápido"), 5_000)); device.pressBack()
         assertNotNull("Said during the rest", device.awaitFresh(By.text(text), 5_000))
         assertTrue(device.hasObject(By.text("Abrir ajustes")))
         device.clickText("Entendido")
