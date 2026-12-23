@@ -28,7 +28,6 @@ fun GenerateScreen(
     val newCycle = ui.newCycle
     AppScreen(if (newCycle) "Nuevo plan de 12 semanas" else "Generar siguiente semana", "Volver a Agente", onBack, backEnabled = !ui.generating, busy = ui.busy, message = ui.message) {
         if (!ui.ready && !ui.busy) item { RetryAction("Reintentar", onRetry, enabled = true) }
-        item { SupportingText("La app envía tu historial de entrenamiento, planes y mediciones corporales a Claude con tu llave API. Revisas y apruebas el resultado antes de usarlo.") }
         ui.savedPlan?.let { name -> item {
             ContentCard {
                 Text("Nuevo plan guardado", style = MaterialTheme.typography.titleMedium)
@@ -39,12 +38,14 @@ fun GenerateScreen(
         ui.savedWeek?.let { saved ->
             item {
                 ContentCard {
-                    Text("Semana $saved propuesta", style = MaterialTheme.typography.titleMedium)
-                    SupportingText("Revisa los cambios, las reglas y los motivos antes de decidir.", small = true)
-                    PrimaryAction("Revisar y aprobar", onProposals, icon = AppIcons.Bolt)
+                    Text("Semana $saved lista para revisar", style = MaterialTheme.typography.titleLarge)
+                    ui.savedDigest?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                    SupportingText("No cambia nada en tu programa hasta que la apruebes.")
+                    PrimaryAction("Revisar semana", onProposals, icon = AppIcons.Bolt, tall = true)
                 }
             }
         }
+        item { SupportingText("La app envía tu historial de entrenamiento, planes y mediciones corporales a Claude con tu llave API. Revisas y apruebas el resultado antes de usarlo.") }
         if (!ui.key.present) keySection(ui, onSaveKey, onClearKey)
 
         item { SectionHeader(if (newCycle) "Siguiente ciclo" else "Semana a generar") }
@@ -67,8 +68,8 @@ fun GenerateScreen(
                 if (brief.weekNumber == brief.totalWeeks || brief.referenceWeekNumber == brief.totalWeeks)
                     SupportingText(if (ui.cycleReady) "El ciclo terminó. Debes generar un nuevo plan de 12 semanas."
                         else "Esta es la última semana. Termina de registrar sus días y genera un nuevo plan de 12 semanas.")
-                if (ui.pending > 0) SupportingText((if (ui.pending == 1) "Hay 1 propuesta pendiente" else "Hay ${ui.pending} propuestas pendientes") +
-                    " de este programa. Decídela antes de generar otra.", small = true)
+                if (ui.pending > 0) SupportingText(if (ui.pending == 1) "Hay 1 propuesta pendiente de este programa. Decídela antes de generar otra."
+                    else "Hay ${ui.pending} propuestas pendientes de este programa. Decídelas antes de generar otra.", small = true)
             }
         }
 
@@ -79,7 +80,7 @@ fun GenerateScreen(
             if (ui.generating) item { SupportingText("Consultando a Claude con tus respuestas. Deja la app abierta.") }
         } else if (brief?.status == BriefStatus.READY || (newCycle && ui.cycleReady)) {
             item {
-                OutlinedTextField(note, { if (it.length <= 2000) note = it }, Modifier.fillMaxWidth(), enabled = !ui.busy, minLines = 2,
+                OutlinedTextField(note, { if (it.length <= WeekPrompts.MAX_NOTE) note = it }, Modifier.fillMaxWidth(), enabled = !ui.busy, minLines = 2,
                     label = { Text(if (newCycle) "Objetivos o cambios para el nuevo ciclo (opcional)" else "Nota para esta semana (opcional)") },
                     supportingText = { Text("Molestias, sueño o cambios de horario. Las mediciones de Progreso → Cuerpo ya se incluyen.") })
             }
@@ -120,9 +121,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.keySection(ui: Genera
     item(key = "api-key") { ApiKeyCard(ui.key, enabled = !ui.busy, onSaveKey, onClearKey) }
 }
 
-/** One card per question: the model's options, the recommended one first, plus a free answer. */
+/** One card per question: the model's options, the recommended one first, plus a free answer. No [onCancel] when the screen has its own. */
 @Composable
-private fun QuestionsForm(questions: List<AgentQuestion>, enabled: Boolean, onAnswer: (List<String>) -> Unit, onCancel: () -> Unit) {
+internal fun QuestionsForm(questions: List<AgentQuestion>, enabled: Boolean, onAnswer: (List<String>) -> Unit, onCancel: (() -> Unit)?) {
     // The choice per question: an option index, options.size for the free answer, or -1. Saved, so a rotation or a
     // scroll that takes the form off screen does not clear what was already answered.
     var picked by rememberSaveable(questions) { mutableStateOf(List(questions.size) { -1 }) }
@@ -140,6 +141,6 @@ private fun QuestionsForm(questions: List<AgentQuestion>, enabled: Boolean, onAn
         }
         val answers = questions.indices.map(::answerOf)
         PrimaryAction("Enviar respuestas", { onAnswer(answers.filterNotNull()) }, enabled = enabled && answers.none { it == null }, icon = AppIcons.Agent)
-        QuietAction("Cancelar generación", onCancel, enabled = enabled, fill = true)
+        onCancel?.let { QuietAction("Cancelar generación", it, enabled = enabled, fill = true) }
     }
 }

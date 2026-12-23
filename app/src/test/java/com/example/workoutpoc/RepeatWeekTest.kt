@@ -254,7 +254,7 @@ class RepeatWeekTest {
         assertEquals(listOf(a2) to listOf("Día B", "Día C"), second.sessionIds to second.daysWithoutData)
         assertTrue(first.firstSessionAt!! < first.lastSessionAt!! && first.lastSessionAt!! < second.firstSessionAt!!)
         assertEquals("Referencia: semana 1 (Semana 1), repetida: 2 intentos. Intento 1: Día A y Día B. Intento 2: Día A. " +
-            "La referencia es el intento 2; para Día B, uno anterior. Se planifica la semana 2. Bloque Bloque, semana 2 de 12; Base · M2. " +
+            "La referencia es el intento 2; para Día B, uno anterior. Se planifica la semana 2. Bloque, semana 2 de 12; Base · M2. " +
             "Días sin registros en ningún intento: Día C.", b.message)
 
         // A repeat closed without training is told, and the attempt before it is the reference.

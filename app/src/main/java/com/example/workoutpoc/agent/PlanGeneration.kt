@@ -23,7 +23,7 @@ object PlanPrompts {
 
     fun request(contextJson: String, today: String, note: String?) = buildString {
         append("Evalúa el ciclo anterior y propón un nuevo plan de 12 semanas.\nFecha de hoy: $today.\n")
-        note?.let { append("\nObjetivos o cambios indicados por la persona:\n$it\n") }
+        WeekPrompts.note(note)?.let { append("\nObjetivos o cambios indicados por la persona:\n$it\n") }
         append("\n<contexto>\n$contextJson\n</contexto>")
     }
 }

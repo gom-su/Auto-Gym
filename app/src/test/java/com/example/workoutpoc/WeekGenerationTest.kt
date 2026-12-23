@@ -3,9 +3,7 @@ package com.example.workoutpoc
 import com.example.workoutpoc.agent.*
 import com.example.workoutpoc.exchange.ExchangeCodec
 import com.example.workoutpoc.exchange.WeekProposal
-import com.example.workoutpoc.planning.BriefStatus
-import com.example.workoutpoc.planning.PlanOutlines
-import com.example.workoutpoc.planning.ProgramLibrary
+import com.example.workoutpoc.planning.*
 import com.example.workoutpoc.proposal.ProposalRules
 import com.example.workoutpoc.proposal.RuleSettings
 import kotlinx.coroutines.test.runTest
@@ -111,6 +109,41 @@ class WeekGenerationTest {
         assertEquals(saved, (step as GenerationStep.Proposal).pkg.proposal!!.week.id)
         assertTrue(chat.sent[0].contains("ya está guardada con el ID $saved"))
         assertTrue(chat.sent[1].contains("week.id debe ser $saved"))
+    }
+
+    /** Five days, six exercises of five sets each and cardio, with a reason per exercise: the size of a real week. */
+    private fun fullWeek() = WeekProposal("prop-s4", 2, outline.programId, "b1", "Agente ficticio", WeekPlan("s4", "Semana 4", 1, (1..5).map { d ->
+        SessionPlan("s4-d$d", "Día $d: tren superior e inferior", (1..6).map { e ->
+            ExercisePrescription("s4-d$d-e$e", "ejercicio-$d-$e", "Ejercicio ficticio número $e del día $d", (1..5).map { s ->
+                SetPrescription("s4-d$d-e$e-s$s", 8 + s, 2, PrescribedLoad(20.0 + s, LoadUnit.KG, LoadBasis.TOTAL), 120, if (s == 1) SetKind.APPROACH else SetKind.WORK) })
+        }, CardioPrescription("Cinta inclinada", 1800))
+    }), listOf("Ejercicio ficticio número 6 del día 5: 24 → 25 kg."), (1..30).map { "Motivo $it: \"completaste 3×10\" con RIR 2\n y sin molestias." })
+
+    @Test fun `the whole feedback and the whole previous version reach the agent, for a pending proposal and for a saved week`() = runTest {
+        val previous = fullWeek()
+        val feedback = "Menos carga en peso muerto. ".repeat(100).take(WeekPrompts.MAX_NOTE - 5) + "FINAL"
+        assertEquals(WeekPrompts.MAX_NOTE, feedback.length)
+        val context = "{\"programs\":\"${"x".repeat(50_000)}\"}"
+        for (saved in listOf(null, "s1")) {
+            val chat = ScriptedChat(AgentReply(week))
+            WeekGeneration(chat, brief, emptySet(), rules, replaces = saved).start(context, "2026-11-10", feedback, previous)
+            val sent = chat.sent.single()
+            assertTrue(sent.contains("Feedback de la persona sobre la versión anterior:\n$feedback\n"))
+            val version = sent.substringAfter("<version_anterior>\n").substringBefore("\n</version_anterior>")
+            assertTrue("A full week is far longer than the feedback limit: ${version.length}", version.length > 10 * WeekPrompts.MAX_NOTE)
+            assertEquals(previous, ExchangeCodec.json.decodeFromString<WeekProposal>(version))
+            assertTrue(sent.contains("<contexto>\n$context\n</contexto>"))
+        }
+    }
+
+    @Test fun `only the person's words are limited`() = runTest {
+        val chat = ScriptedChat(AgentReply(week), AgentReply(week))
+        generation(chat).start("{}", "2026-11-10", "a".repeat(WeekPrompts.MAX_NOTE) + "SOBRA", fullWeek())
+        assertTrue(chat.sent[0].contains("a".repeat(WeekPrompts.MAX_NOTE)) && !chat.sent[0].contains("SOBRA"))
+        assertTrue(chat.sent[0].contains("Motivo 30"))
+        // Without feedback the version is still sent, and a new week carries none.
+        generation(chat).start("{}", "2026-11-10", "  ", fullWeek())
+        assertTrue(!chat.sent[1].contains("Feedback de la persona") && chat.sent[1].contains("Motivo 30"))
     }
 
     @Test fun `blocking issues from the rules are sent back for correction`() = runTest {

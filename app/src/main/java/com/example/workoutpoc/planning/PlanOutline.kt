@@ -105,6 +105,10 @@ import java.io.OutputStream
     val firstSessionAt: String?, val lastSessionAt: String?
 )
 
+private val NAMED_BLOCK = Regex("bloque\\b", RegexOption.IGNORE_CASE)
+/** "Bloque Base", or the name alone when it already starts with that word: "Bloque 1 · Base". */
+internal fun blockLabel(name: String, word: String = "Bloque"): String = if (NAMED_BLOCK.matchesAt(name, 0)) name else "$word $name"
+
 /** "Día A, Día B y Día C". */
 internal fun List<String>.joinNames(): String = if (size < 2) joinToString() else dropLast(1).joinToString(", ") + " y " + last()
 
@@ -302,7 +306,7 @@ object PlanOutlines {
                 refNumber == null -> "Sin registros reales todavía. $emptyText Se planifica la semana $next."
                 else -> listOfNotNull(ref.text, emptyText, "Se planifica la semana $next.").joinToString(" ")
             }) +
-                " Bloque ${block!!.name}, semana $inBlock de $blockSize; ${target!!.phase} · ${target.microcycle}" +
+                " ${blockLabel(block!!.name)}, semana $inBlock de $blockSize; ${target!!.phase} · ${target.microcycle}" +
                 (if (target.deload) "; descarga." else ".") + ref?.missingText.orEmpty()
         }
         return NextWeekBrief(o.programId, o.id, o.version, status, total, weeks.size, refNumber, ref?.week?.id,

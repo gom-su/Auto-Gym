@@ -7,12 +7,20 @@ The AI proposes, the deterministic rules validate, and the user decides. Nothing
 1. **Agente > Intercambio JSON > Preparar contexto local**: copy or export the v1 `TrainingContext` (programs, archived sessions as typed results) for an external agent.
 2. The agent returns a v1 `WeekProposal` package. Paste or import it in **Intercambio JSON** and save it. Saving only archives it: the program is unchanged.
 3. **Agente > Propuestas de semana**: every saved proposal is listed with its status. A proposal stays **Pendiente de tu decisión** until you explicitly approve or reject it (AG-02).
-4. Open it to see:
-   - the rule results (blocks and warnings);
-   - the computed changes against the base week;
-   - the agent's stated changes and reasons;
-   - the proposed volume.
-5. **Aprobar y añadir semana** re-validates at decision time, then appends the week to the saved program through the ENT-09 merge (never replacing or reordering saved weeks). The week can then be trained with **Entrenar este día**. **Rechazar propuesta** changes nothing.
+4. Open it. The review is one list, described in [The review screen](#the-review-screen).
+5. **Aprobar semana** re-validates at decision time, then appends the week to the saved program through the ENT-09 merge (never replacing or reordering saved weeks). The week can then be trained with **Entrenar este día**. **Rechazar propuesta**, at the end of the list, changes nothing.
+
+## The review screen
+
+It is made to be understood in seconds, in the gym. Each exercise appears once, with everything that concerns it.
+
+- **Header:** the week, its place in the plan, and how it differs from the base week in counts ("5 suben", "1 baja", "1 se cambia", "1 sigue igual"). Each count carries the mark its exercises have below, so the direction never depends on color alone.
+- **What needs attention:** blocks first, then warnings, grouped by kind. Tapping one goes to the exercise. Problems of the week as a whole are explained there.
+- **Lo que dice el agente:** the agent's general notes, once. A sentence about one exercise is shown with that exercise instead.
+- **The week, day by day (requirement 2):** the change as before → after (load, sets, reps, RIR, rest, approach sets), the prescription with identical sets grouped ("3 × 10 · 65 kg · RIR 2 · descanso 2 min"), the reason, its warnings with what can be done, and your comments with their set. Unchanged exercises and cardio-only days are there too, quieter. Tapping an exercise shows the previous prescription, the agent's words in full and the last recorded exposure.
+- **Pinned actions:** **Aprobar semana** and **Regenerar con feedback** are always in reach. The feedback is written over the week it is about; **Pedir un cambio** inside an exercise starts it with that exercise's name. Claude's questions, the progress and any error appear in the same review, and the new version opens when it arrives. The generation is the one of [IN_APP_AGENT.md](IN_APP_AGENT.md), with the same guarantees.
+
+The rule results are the ones of `ProposalRules`; the screen only words them. Every `ValidationIssue` has a `plain` text and a subject for the person, next to the exact `message` (with identifiers) that goes back to the agent. `ProposalNotices` merges repeated issues, for example one per set, into one notice and never drops one.
 
 ## Focused planning questions (AG-01)
 
@@ -35,7 +43,7 @@ Answers are stored in a validated `planning-answers-v1.json`: each answer is eit
 
 ## Rules (AG-05)
 
-Rules run as pure Kotlin over the proposal and the saved library. The **base week** is the last saved week of the target block. Comparisons are per stable exercise ID across the whole week.
+Rules run as pure Kotlin over the proposal and the saved library. The **base week** is the last saved week of the target block, or with an active plan [the previous week of the plan](PLAN_OUTLINE.md#plan-aware-proposal-rules). A proposal for a week that is already saved is checked in the place of that week, and compared with the one before it, not with the version it would replace. Comparisons are per stable exercise ID across the whole week.
 
 | Rule | Default | Configurable |
 | --- | --- | --- |
@@ -53,6 +61,8 @@ Each rule can be set to off, warning or block. Settings are stored in `proposals
 - **Blocking issues:** a proposal with any blocking issue cannot be approved. Resolve it with a corrected proposal (new version or import ID) or, for configurable rules, by deliberately changing the rule.
 - **Warnings** allow approval; they are recorded as accepted in the decision.
 
+The rules are edited in **Reglas de validación**, at the end of the proposals list.
+
 Computed changes cover:
 - days added or removed;
 - exercises added or removed;
@@ -63,17 +73,21 @@ Computed changes cover:
 
 ## Explained changes (AG-07)
 
-The review lists every relevant change against the base week as a card:
+Two layers describe the same comparison:
 
-| Kind | When |
+- `ProposalExplain` classifies each relevant change against the base week (`ExplainedChange`). The rule about missing reasons and the stored decisions use it.
+- `WeekChanges` turns the comparison into what the person reads: **one change per exercise and day** (`WeekChange`), with structured before and after values. A consequence is not a second change: more total reps because of an extra set is only the extra set.
+
+| Direction | When |
 | --- | --- |
-| **Aumento** / **Reducción** | Same exercise ID with more or fewer sets, a higher or lower maximum load (same unit and basis), more or fewer prescribed reps, or a lower or higher minimum RIR (closer to failure counts as an increase in effort). Percentages are shown where there is a base. |
-| **Sustitución** | A removed exercise is replaced at the same day and position by a new one. |
-| **Nuevo ejercicio** / **Ejercicio retirado** | The remaining additions and removals. |
+| **Sube** / **Baja** | The load goes up or down (same unit and basis). With the same load: more or fewer sets or reps, or a lower or higher RIR (closer to failure is more effort). |
+| **Se ajusta** | Values that move in opposite directions, or have none: rest, approach sets, another unit. |
+| **Se cambia** | A removed exercise is replaced at the same day and position by a new one. |
+| **Nuevo** / **Sale** | The remaining additions and removals. |
 
-Each card carries:
-- **Evidence:** the exercise's most recent recorded exposure on the device (date, top load × reps, sets, minimum RIR), or "Sin historial registrado". For a substitution, it is the replaced exercise's history.
-- **Agent's reason:** the proposal reasons that mention the exercise by name or ID. When none does, the card says **"Sin motivo específico del agente"** and nothing is inferred.
+Each change carries:
+- **Agent's reason:** the proposal reasons that mention the exercise by name or ID. When none does, the review says so ("Sin motivo del agente") and nothing is inferred.
+- **Evidence, on demand:** the exercise's most recent recorded exposure on the device (date, top load × reps, sets, minimum RIR), or that there is none. For a substitution, it is the replaced exercise's history.
 
 A configurable rule, **Cambio sin motivo del agente** (warning by default), flags each unexplained change.
 
@@ -105,7 +119,9 @@ You can close an expectation manually as favorable, unfavorable or inconclusive 
 - the agent's stated changes and reasons;
 - the warnings accepted.
 
-Decisions also store the explained changes (AG-03). **Historial de decisiones** on the proposals list shows every decision newest first: date, status, proposal and version, program/block/week, each change with its reason and evidence, the agent's reasons, and the number of accepted warnings. A decided proposal shows this record as it was at decision time, followed by its validation under the current rules.
+Decisions also store the explained changes (AG-03) and, since the review redesign, the changes as they were shown (`changes`) and the names of the week and its base (`weekName`, `baseName`). These fields have defaults, so decisions and backups written before still load; for them the screen derives the changes from the stored explanations.
+
+**Historial de decisiones** on the proposals list shows every decision newest first: week, date, status and how it differed. Opening one shows the week with the changes, reasons and accepted warnings recorded at decision time, followed by its validation under the current rules. If the proposal itself is no longer stored, the record opens in place.
 
 - **Idempotency:** decisions are final; approving twice returns the same decision. If the app stops after the week was appended but before the decision was saved, the next approval detects the identical week and only records the decision, so nothing is duplicated.
 - **Durability:** corrupt or future files are reported and never reset. Interchange v1 contracts are unchanged.
@@ -149,9 +165,17 @@ Decisions also store the explained changes (AG-03). **Historial de decisiones** 
 - `assembleDebug` passes. `lintDebug`: 0 errors, 65 warnings.
 - `ProposalDeviceTest` now also checks the explained "Aumento · Press ficticio: carga máxima 3 → 4" card and the approved decision in **Historial de decisiones**. It passed, but took 9.5 minutes, mostly scrolling a decision history that grew across repeated emulator runs.
 
+### Review redesign (2026-12-23, API 36 emulator)
+
+- `WeekChangesTest` adds cases for one change per exercise with its values and direction, changes the rules do not explain, every sentence of the agent and every rule result ending in exactly one place, and decisions written by earlier versions still loading and reading in the same words. `WeekApprovalTest` covers grouped sets, approach sets without RIR and comments beside their day, exercise and set.
+- `PlanOutlineTest` covers replacing the last week of a block, the last week of the plan and a week inside a block, each in its own place; an earlier week that still cannot be replaced; and the next week, unchanged. `WeekGenerationTest` proves that a full week and 2,000 characters of feedback reach the request whole.
+- `ProposalDeviceTest`, `ReviewFeedbackDeviceTest`, `WeekApprovalSurfaceDeviceTest`, `EvaluationDeviceTest`, `HomeWeekDeviceTest` and `RegenerateSavedWeekDeviceTest` pass.
+- Generating and regenerating a week, with questions and the new version opening by itself, was run on the real screens with a stand-in for the agent. The Claude API was not called.
+- Looked at in light and dark, at font scale 1.3, with blocks, without a base week, with long names, replacing a saved week, and in the decision history.
+
 Physical-device testing was not performed.
 
 ## Límites conocidos del reemplazo de semana
 
 - **Atomicidad:** aprobar un reemplazo escribe primero el programa y después borra los registros de la semana en el historial y en la sesión actual. Son almacenes distintos en disco y no hay una transacción común. Si la app se cierra entre ambas escrituras, puede quedar la semana nueva con registros antiguos. Si el borrado falla sin cerrarse la app, el programa anterior se restaura.
-- **Mitigación actual:** la revisión muestra cuántas sesiones se borrarán, y la confirmación es explícita. Un diario de recuperación queda como mejora futura.
+- **Mitigación actual:** la revisión muestra cuántas sesiones se borrarán y, si la semana se repitió, de cuántos intentos son, y la confirmación es explícita. Un diario de recuperación queda como mejora futura.

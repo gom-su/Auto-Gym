@@ -43,7 +43,7 @@ class ProposalReplacementTest {
     private class Env(val programs: ProgramRepository, val exchanges: ExchangeRepository, val proposals: ProposalRepository,
                        val deleted: MutableList<Pair<String, String>>, val recorded: Int)
 
-    private suspend fun env(scope: CoroutineScope, recordedSessions: Int = 2, failDelete: Boolean = false): Env {
+    private suspend fun env(scope: CoroutineScope, recordedSessions: Int = 2, failDelete: Boolean = false, attempts: Int = 1): Env {
         val dir = folder.newFolder()
         val programs = ProgramRepository(store(dir.resolve("programs.json"), scope, ProgramLibrarySerializer))
         val exchanges = ExchangeRepository(store(dir.resolve("exchanges.json"), scope, ExchangeArchiveSerializer))
@@ -58,7 +58,7 @@ class ProposalReplacementTest {
                 if (failDelete) throw IllegalStateException("disco lleno")
                 deleted += p to w
                 recordedSessions
-            })
+            }, weekAttempts = { _, _ -> attempts })
         proposals.restore()
         return Env(programs, exchanges, proposals, deleted, recordedSessions)
     }
@@ -96,6 +96,21 @@ class ProposalReplacementTest {
         assertEquals(listOf(program.id to "week-two"), e.deleted)
         val saved = e.programs.library.value.programs.single { it.id == program.id }.blockBase().weeks.single { it.id == "week-two" }
         assertEquals(listOf("rep-day"), saved.dayIds())
+    }
+
+    @Test fun `replacing a repeated week says that the records of all its attempts are deleted`() = runTest {
+        suspend fun notice(sessions: Int, attempts: Int): String {
+            val e = env(CoroutineScope(SupervisorJob() + Dispatchers.IO), recordedSessions = sessions, attempts = attempts)
+            return e.proposals.evaluate(e.importReplacement(), replacing = true).warnings.single { it.code == "WEEK_REPLACEMENT" }.plain
+        }
+        val week = program.blockBase().weeks.single { it.id == "week-two" }.name
+        assertEquals("Reemplaza $week y borra las 5 sesiones registradas en sus 2 intentos. No se puede deshacer.", notice(5, 2))
+        assertEquals("Reemplaza $week y borra la única sesión registrada en sus 3 intentos. No se puede deshacer.", notice(1, 3))
+        assertEquals("Reemplaza $week, que no tiene sesiones registradas en ninguno de sus 2 intentos. No se puede deshacer.", notice(0, 2))
+        // A week trained once does not talk about attempts.
+        assertEquals("Reemplaza $week y borra sus 5 sesiones registradas. No se puede deshacer.", notice(5, 1))
+        assertEquals("Reemplaza $week y borra su sesión registrada. No se puede deshacer.", notice(1, 1))
+        assertEquals("Reemplaza $week, que no tiene sesiones registradas. No se puede deshacer.", notice(0, 1))
     }
 
     @Test fun `a failed deletion restores the previous week and approves nothing`() = runTest {
