@@ -26,7 +26,7 @@ For each failed class, the `failures-<shard>` artifact (7 days) has the output, 
 **How it works.**
 
 - [`scripts/device_tests.py`](../scripts/device_tests.py) finds the classes in the sources, so a new one needs no registration. It splits them by the seconds in `scripts/device_test_seconds.json`; a class missing there still runs. When the shards drift apart, copy the JSON at the end of the **Results** log to that file.
-- Each class starts by removing the app and emptying Downloads. Nothing is retried: a test that fails sometimes shows as failed.
+- Each class starts by removing the app and emptying Downloads. No test is retried: one that fails sometimes shows as failed. Only the download of the emulator is.
 - `ExchangeFreshInstallTest` runs too, right after `ExchangeDeviceTest`, with the file that class exports and in an app with its own ID.
 - The emulator is the API 36 one with Google APIs, as here, with animations off. It runs in English and in UTC.
 - It has no access to secrets, and a pull request from a fork gets a read-only token.
@@ -43,7 +43,7 @@ For each failed class, the `failures-<shard>` artifact (7 days) has the output, 
 | Gradle build cache (`--build-cache`, 60 MB more) | Same build: 185 s with both caches empty, 51 s when only tests had changed. A change in the app still compiles it | Yes |
 | More shards | Longest shard by the measured seconds: 273 s with six, 205 s with eight | Six, for the job limit |
 | Emulator snapshot and SDK in the Actions cache | Ready in 49 to 100 s instead of 71 to 124 s, but takes 4.9 GB of the 10 GB of cache | No |
-| Two emulators on one runner | Unstable: with an AVD each, one job of four passed. In the others the first class crashed or never opened the app, and everything ran slower | No |
+| Two emulators on one runner | One job of nine passed. The processor is at its limit just after starting, and Android closes the app because it takes too long to open ("failed to complete startup", shown as "Process crashed") | No |
 | Google ATD image, API 36 | Has no lock screen or usable notification shade: `LockScreenDeviceTest`, `SessionSurfaceDeviceTest`, `WorkoutDeviceTest` and `BodyMeasurementDeviceTest` fail | No |
 | AOSP image (`default`), API 36 | Installs about 20 s faster; one keyboard case fails, and it is not the image used here | No |
 
