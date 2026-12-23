@@ -3,6 +3,8 @@ package com.example.workoutpoc.history
 import android.app.Application
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -11,11 +13,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.workoutpoc.domain.SetStatus
 import com.example.workoutpoc.domain.loadLabel
 import com.example.workoutpoc.domain.rirLabel
+import com.example.workoutpoc.notification.WorkoutNotificationManager
 import com.example.workoutpoc.presentation.durationLabel
 import com.example.workoutpoc.workoutApp
 import com.example.workoutpoc.planning.DayStatus
@@ -28,13 +32,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 
 data class HistoryUiState(val ready: Boolean = false, val busy: Boolean = false, val message: String? = null,
                           val sessions: List<SessionSummary> = emptyList(),
                           /** Sessions already archived: only these can be corrected (the current one is not archived yet). */
-                          val editable: Set<String> = emptySet())
+                          val editable: Set<String> = emptySet(),
+                          /** The session the user asked to delete, while the confirmation is open. */
+                          val deleting: SessionDeletionPreview? = null)
 
 class HistoryViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application.workoutApp
@@ -97,6 +105,51 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private val deletion get() = SessionDeletion(app.repository, app.comments, app.programs, app.weekAnnotations)
+
+    /** Opens the confirmation with what deleting the session changes. Nothing is written here. */
+    fun askDelete(sessionId: String) {
+        if (ui.value.busy) return
+        mutableUi.value = mutableUi.value.copy(busy = true, message = null)
+        viewModelScope.launch {
+            try {
+                app.repository.restore(); app.programs.restore(); app.weekAnnotations.restore(); app.comments.restore()
+                val preview = deletion.preview(sessionId)
+                mutableUi.value = mutableUi.value.copy(deleting = preview,
+                    message = if (preview == null) "Esta sesión ya no está en el historial." else null)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudieron leer los datos de la sesión. Reintenta.") }
+            finally { mutableUi.value = mutableUi.value.copy(busy = false) }
+        }
+    }
+
+    fun cancelDelete() { mutableUi.value = mutableUi.value.copy(deleting = null) }
+
+    /** Deletes the confirmed session. [onDeleted] gets its ID only when it is gone. */
+    fun confirmDelete(onDeleted: (String) -> Unit) {
+        val target = ui.value.deleting ?: return
+        if (ui.value.busy) return
+        mutableUi.value = mutableUi.value.copy(busy = true, message = null, deleting = null)
+        viewModelScope.launch {
+            var deleted = false
+            try {
+                val current = app.repository.state.value.sessionId == target.sessionId
+                deletion.delete(target.sessionId)
+                deleted = true
+                // Its "Entrenamiento terminado" notification stays after the service ends; it would open a session that is gone.
+                if (current) NotificationManagerCompat.from(app).cancel(WorkoutNotificationManager.ID)
+            } catch (e: CancellationException) { throw e }
+            // The refusal of a session in progress is written for the user.
+            catch (e: IllegalStateException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
+            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo borrar la sesión. Tus datos se conservan. Reintenta.") }
+            finally { mutableUi.value = mutableUi.value.copy(busy = false) }
+            if (deleted) {
+                load("Sesión borrada: ${target.dayName}" + (target.startedAtMillis?.let { ", ${ShortDate.format(it.local())}" } ?: "") + ".")
+                onDeleted(target.sessionId)
+            }
+        }
+    }
+
     fun refresh() = load(null)
 
     private fun load(message: String?) {
@@ -115,18 +168,23 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
     }
 }
 
-/** Recorded sessions, newest first, with a detail view per session; an archived one can be corrected from its detail. */
+private fun Long.local() = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault())
+
+/** Recorded sessions, newest first, with a detail view per session, from which it can be corrected or deleted. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HistoryScreen(ui: HistoryUiState, onBack: () -> Unit, onRetry: () -> Unit, onExportCsv: () -> Unit = {},
-                  onSaveEdit: (String, com.example.workoutpoc.domain.PastSessionEdit, (Boolean) -> Unit) -> Unit = { _, _, done -> done(false) }) {
+                  onSaveEdit: (String, com.example.workoutpoc.domain.PastSessionEdit, (Boolean) -> Unit) -> Unit = { _, _, done -> done(false) },
+                  onAskDelete: (String) -> Unit = {}, onCancelDelete: () -> Unit = {}, onConfirmDelete: () -> Unit = {}) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
     // The set tapped in the detail, which the editor opens on; -1 when it was opened with its button.
     var editFocus by rememberSaveable { mutableStateOf(-1) }
     // "*" lists every program; otherwise a program ID, or "" for the demo session.
-    var program by rememberSaveable { mutableStateOf("*") }
+    var chosenProgram by rememberSaveable { mutableStateOf("*") }
     val programs = programsIn(ui.sessions)
+    // Deleting a program's last session removes its chip: the list falls back to every program instead of staying empty.
+    val program = chosenProgram.takeIf { id -> programs.any { (it.first ?: "") == id } } ?: "*"
     val listed = if (program == "*") ui.sessions else ui.sessions.filter { (it.programId ?: "") == program }
     val format = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
     val session = ui.sessions.find { it.sessionId == selected }
@@ -139,6 +197,9 @@ fun HistoryScreen(ui: HistoryUiState, onBack: () -> Unit, onRetry: () -> Unit, o
         }
         return
     }
+    ui.deleting?.let { DeleteSessionDialog(it, onConfirmDelete, onCancelDelete) }
+    // A deleted session leaves the list, which closes its detail; forgetting it keeps a restored backup from reopening it.
+    LaunchedEffect(ui.ready, session == null) { if (ui.ready && session == null) selected = null }
     BackHandler(session != null) { selected = null }
     AppScreen("Historial de sesiones", if (session != null) "Ver todas las sesiones" else "Volver a Programas",
         { if (session != null) selected = null else onBack() }, busy = ui.busy, message = ui.message, listState = listState, drillUp = session != null) {
@@ -152,9 +213,9 @@ fun HistoryScreen(ui: HistoryUiState, onBack: () -> Unit, onRetry: () -> Unit, o
             }
             if (programs.size > 1) item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    ChoiceChip(program == "*", { program = "*" }, label = { Text("Todos los programas") })
+                    ChoiceChip(program == "*", { chosenProgram = "*" }, label = { Text("Todos los programas") })
                     programs.forEach { (id, name) ->
-                        ChoiceChip(program == (id ?: ""), { program = id ?: "" }, label = { Text(name) })
+                        ChoiceChip(program == (id ?: ""), { chosenProgram = id ?: "" }, label = { Text(name) })
                     }
                 }
             }
@@ -231,9 +292,45 @@ fun HistoryScreen(ui: HistoryUiState, onBack: () -> Unit, onRetry: () -> Unit, o
                     }
                 }
             }
+            // Last, away from the editing actions.
+            item {
+                if (session.inProgress) SupportingText("Esta sesión está en curso. Para borrarla, termínala primero.", Modifier.padding(top = Spacing.md))
+                else QuietAction("Borrar sesión", { onAskDelete(session.sessionId) }, Modifier.padding(top = Spacing.md),
+                    enabled = !ui.busy, icon = AppIcons.Delete, destructive = true, fill = true)
+            }
         }
     }
 }
+
+@Composable
+private fun DeleteSessionDialog(p: SessionDeletionPreview, onConfirm: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(onDismissRequest = onCancel,
+        icon = { Icon(AppIcons.Delete, contentDescription = null) },
+        title = { Text("¿Borrar esta sesión?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(listOfNotNull(p.weekName, p.dayName).joinToString(" · "), style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    p.startedAtMillis?.let { Text("${LongDate.format(it.local())}, ${TimeOfDay.format(it.local())}") }
+                    Text(p.contents())
+                }
+                Text("Desaparecerá del historial, las gráficas y tu progreso." +
+                    (p.dayStatusAfter?.let { " En tu plan, ${p.dayName} quedará como «$it»." } ?: ""))
+                if (p.comments > 0) Text(if (p.comments == 1) "El comentario que escribiste en ella se conserva para el agente."
+                    else "Los ${p.comments} comentarios que escribiste en ella se conservan para el agente.")
+                Text("No se puede deshacer, salvo que restaures un respaldo que la incluya.")
+            }
+        },
+        confirmButton = { QuietAction("Borrar sesión", onConfirm, destructive = true) },
+        dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancelar") } })
+}
+
+/** "9 series y 1 cardio": what is lost with the session. */
+internal fun SessionDeletionPreview.contents(): String = listOfNotNull(
+    if (sets == 1) "1 serie" else if (sets > 1) "$sets series" else null,
+    if (cardio == 1) "1 cardio" else if (cardio > 1) "$cardio cardios" else null
+).joinToString(" y ").ifEmpty { "Sin series registradas" }
 
 /** Colour of an adherence status wherever it is shown as a pill. */
 fun DayStatus.tone(): Tone = when (this) {

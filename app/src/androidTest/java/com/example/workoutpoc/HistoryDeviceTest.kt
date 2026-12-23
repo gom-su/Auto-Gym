@@ -15,7 +15,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Session history through the real screen: an archived synthetic session is listed and its sets and edit trail are shown. */
+/** Session history through the real screen: a synthetic session is listed with its sets and edit trail, corrected and deleted. */
 @RunWith(AndroidJUnit4::class)
 class HistoryDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -34,6 +34,8 @@ class HistoryDeviceTest {
             val repo = app.repository
             repo.restore()
             repo.dispatch(repo.state.value.command(WorkoutEvent.ResetDemo))
+            // Sessions of earlier tests would also count for the same plan day.
+            repo.deleteProgramRecords(program.id)
             val day = program.findDay("week-one", "day-one-a")!!
             repo.load(day.day.toPlannedSets(), day.source)
             repo.dispatch(repo.state.value.command(WorkoutEvent.StartWorkout))
@@ -97,6 +99,85 @@ class HistoryDeviceTest {
         assertNotNull(device.wait(Until.findObject(By.text("Sin guardar: 1 serie")), 5_000))
         device.clickText("Guardar cambios")
         assertNotNull(device.wait(Until.findObject(By.textContains("tiempos corregidos")), 10_000))
+        device.pressHome()
+    }
+
+    /** Opens the newest session of the synthetic program from Progreso > Sesiones. */
+    private fun openSession() {
+        device.openTab("Progreso")
+        device.clickText("Sesiones")
+        val title = device.wait(Until.findObject(By.textContains("Programa ficticio de historial · Semana 1 · Día A")), 10_000)
+        assertNotNull(title)
+        title!!.visibleBounds.let { device.click(it.centerX(), it.centerY()) }
+    }
+    private fun askToDelete() {
+        device.scrollToText("Borrar sesión")
+        device.clickText("Borrar sesión")
+        assertNotNull(device.wait(Until.findObject(By.text("¿Borrar esta sesión?")), 5_000))
+    }
+    /** Taps the dialog's own button: the one behind it has the same text and comes first in the tree. */
+    private fun confirmDelete() {
+        val dialog = device.findObject(By.text("Cancelar")).visibleBounds
+        val button = device.findObjects(By.text("Borrar sesión")).map { it.visibleBounds }.single { it.centerY() in dialog.top..dialog.bottom }
+        device.click(button.centerX(), button.centerY())
+        assertNotNull(device.wait(Until.findObject(By.textStartsWith("Sesión borrada: Día A")), 10_000))
+    }
+    private fun stored(file: String) = java.io.File(app.filesDir, "datastore/$file").readText()
+
+    @Test fun deleting_a_session_says_what_happens_and_removes_only_that_session() {
+        val session = app.repository.archived.value.sessions.last()
+        val comment = SessionComment("history-device-comment-${System.currentTimeMillis()}", "Comentario de historial", 1L,
+            session.source!!.programId, "week-one", session.sessionId, dayId = "day-one-a")
+        runBlocking { app.comments.restore(); app.comments.add(comment) }
+        openSession()
+        askToDelete()
+        assertTrue(device.hasObject(By.text("Semana 1 · Día A")))
+        assertTrue(device.hasObject(By.text("1 serie")))
+        assertTrue(device.hasObject(By.textContains("Día A quedará como «Sin registro»")))
+        assertTrue(device.hasObject(By.text("El comentario que escribiste en ella se conserva para el agente.")))
+        device.clickText("Cancelar")
+        assertTrue(device.wait(Until.gone(By.text("¿Borrar esta sesión?")), 5_000))
+        assertTrue(stored("history-v1.json").contains(session.sessionId))
+
+        askToDelete()
+        confirmDelete()
+        // Back on the list, without the session, on screen and on disk.
+        assertTrue(device.wait(Until.gone(By.textContains("Programa ficticio de historial · Semana 1 · Día A")), 5_000))
+        assertTrue(device.hasObject(By.text("Sesiones")))
+        assertFalse(stored("history-v1.json").contains(session.sessionId))
+        assertFalse(stored("session-comments-v1.json").contains(session.sessionId))
+        assertEquals(comment.copy(sessionId = null), app.comments.log.value.comments.single { it.id == comment.id })
+        runBlocking { app.comments.removeProgram(comment.programId) }
+        device.pressHome()
+    }
+
+    @Test fun a_session_can_be_deleted_only_after_it_ends_even_before_it_is_archived() {
+        val repo = app.repository
+        val running = runBlocking {
+            repo.deleteSession(repo.archived.value.sessions.last().sessionId)
+            val day = app.programs.library.value.programs.single { it.id == "history-device-program" }.findDay("week-one", "day-one-a")!!
+            repo.load(day.day.toPlannedSets(), day.source)
+            repo.dispatch(repo.state.value.command(WorkoutEvent.StartWorkout))
+            repo.dispatch(repo.state.value.command(WorkoutEvent.SelectRir, 2))
+            repo.dispatch(repo.state.value.command(WorkoutEvent.CompleteSet))
+            repo.state.value.sessionId
+        }
+        openSession()
+        assertNotNull(device.scrollToText("Esta sesión está en curso. Para borrarla, termínala primero."))
+        assertFalse(device.hasObject(By.text("Borrar sesión")))
+        device.clickText("Ver todas las sesiones")
+
+        runBlocking { repo.dispatch(repo.state.value.command(WorkoutEvent.FinishWorkout)) }
+        assertTrue(repo.archived.value.sessions.none { it.sessionId == running })
+        device.openTab("Hoy")
+        openSession()
+        askToDelete()
+        confirmDelete()
+        assertEquals(WorkoutState(), repo.state.value)
+        assertFalse(stored("workout.json").contains(running))
+        // Nothing is left that closing the session or loading another day could archive.
+        runBlocking { repo.dispatch(repo.state.value.command(WorkoutEvent.ResetDemo)) }
+        assertFalse(stored("history-v1.json").contains(running))
         device.pressHome()
     }
 

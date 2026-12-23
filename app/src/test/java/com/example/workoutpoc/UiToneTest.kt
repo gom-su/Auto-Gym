@@ -10,6 +10,7 @@ class UiToneTest {
     @Test fun failures_are_errors() {
         listOf(
             "No se pudo leer el historial. Tus datos se conservan. Reintenta.",
+            "No se pudo borrar la sesión. Tus datos se conservan. Reintenta.",
             "La sesión cambió mientras editabas. Vuelve a abrir la serie; no se guardó nada.",
             "JSON incompatible: revisa los campos, tipos y valores del formato de programa v1.",
             "El archivo no es UTF-8 válido.",
@@ -26,7 +27,7 @@ class UiToneTest {
 
     @Test fun confirmations_are_successes() {
         listOf(
-            "Medición guardada en este dispositivo.", "Historial exportado en CSV.", "JSON copiado al portapapeles del sistema.",
+            "Medición guardada en este dispositivo.", "Sesión borrada: Día A, 5 nov 2026.", "Historial exportado en CSV.", "JSON copiado al portapapeles del sistema.",
             "Envío firmado por k1 guardado. La propuesta queda pendiente de tu aprobación.",
             "Clave k1 revocada: sus envíos se rechazarán.",
         ).forEach { assertEquals(it, Tone.Success, toneOf(it)) }

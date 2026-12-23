@@ -13,7 +13,7 @@ Every planned day of every saved week gets exactly one status. The categories ar
 | **No realizado** | You explicitly declared the day not performed, or its sessions completed no set (e.g. every set omitted). |
 | **Sin registro** | Nothing exists for the day. It is never assumed you didn't train. |
 
-Recorded work always takes precedence over a declaration: a day with completed sets stays completed or partial even if it was marked. The mark can only be set or removed while the day has no session. It is stored locally in `week-annotations-v1.json`, by program, week and day ID.
+Recorded work always takes precedence over a declaration: a day with completed sets stays completed or partial even if it was marked. The mark can only be set or removed while the day has no session. It is stored locally in `week-annotations-v1.json`, by program, week and day ID. Deleting a session never writes this file: without its sessions, a marked day shows **No realizado** again and an unmarked one **Sin registro** ([deleting a session](SESSION_DELETION.md)).
 
 Each day also shows its **prescribed sets** split three ways:
 - completed;

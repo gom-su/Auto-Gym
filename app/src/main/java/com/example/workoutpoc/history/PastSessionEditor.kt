@@ -523,9 +523,9 @@ private fun EditorActions(state: PastSessionEditorState, busy: Boolean, onCancel
     }
 }
 
-private val LongDate = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM 'de' yyyy", Locale.forLanguageTag("es"))
-private val ShortDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("es"))
-private val TimeOfDay = DateTimeFormatter.ofPattern("HH:mm")
+internal val LongDate = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM 'de' yyyy", Locale.forLanguageTag("es"))
+internal val ShortDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("es"))
+internal val TimeOfDay = DateTimeFormatter.ofPattern("HH:mm")
 
 /** One tappable line of the date card: an icon, a label and its value, with a pencil saying it can be changed. */
 @Composable

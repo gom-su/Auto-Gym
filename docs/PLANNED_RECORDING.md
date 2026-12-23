@@ -65,7 +65,7 @@ An interruption at any point restores from `workout.json` exactly (sets, cardio,
 ## Session safety and archive
 
 - A session in progress (active set or rest) is never replaced. **Entrenar este día** refuses with a message until it is finished or closed.
-- Before a finished session is replaced by another day, or any session with confirmed sets is closed or reset, it is archived to `history-v1.json`. A session closed before completion is archived as ended early. Archiving happens before the live snapshot is replaced. It is idempotent by session ID, so a crash between the two steps can never duplicate or lose a session.
+- Before a finished session is replaced by another day, or any session with confirmed sets is closed or reset, it is archived to `history-v1.json`. A session closed before completion is archived as ended early. Archiving happens before the live snapshot is replaced. It is idempotent by session ID, so a crash between the two steps can never duplicate or lose a session. Only the user can remove one, with **Borrar sesión** in its detail ([deleting a session](SESSION_DELETION.md)).
 - `workout.json` keeps its pre-ENT-04 shape as a subset, so older demo snapshots restore unchanged. Both files are validated against their own plan (indices, ranges, units, RIR) on restore. Corrupt files report errors and are never reset to empty.
 
 History browsing, warmups, cardio and pauses are separate requirements (ENT-06); archiving guarantees that confirmed sets are kept.

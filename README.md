@@ -123,7 +123,7 @@ Open **Ajustes > Respaldo completo** to **Exportar respaldo completo** into one 
 
 ### Session history
 
-Open **Progreso > Sesiones** for every recorded session, newest first: date, program, week and day, status (completed, partial or not performed, never assumed), active time, and completed, omitted, unreached, extra and warm-up sets plus cardio. Filter by program to see only its sessions, with totals for what is listed. Tap a session to see each set's load, reps and RIR, notes, and every earlier version of an edited set. The screen only reads; it never changes recorded data. **Exportar CSV** saves the whole history through the system save dialog (one row per set or cardio entry; columns in [session history CSV](docs/SESSION_HISTORY_CSV.md)).
+Open **Progreso > Sesiones** for every recorded session, newest first: date, program, week and day, status (completed, partial or not performed, never assumed), active time, and completed, omitted, unreached, extra and warm-up sets plus cardio. Filter by program to see only its sessions, with totals for what is listed. Tap a session to see each set's load, reps and RIR, notes, and every earlier version of an edited set. An archived session can be corrected, and any finished session can be deleted with **Borrar sesión**, at the end of its detail, after a confirmation ([what deleting changes](docs/SESSION_DELETION.md)). **Exportar CSV** saves the whole history through the system save dialog (one row per set or cardio entry; columns in [session history CSV](docs/SESSION_HISTORY_CSV.md)).
 
 ### Goals and adherence (ANA-04)
 
