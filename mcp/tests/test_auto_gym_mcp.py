@@ -334,6 +334,24 @@ class McpPlanProgressTest(McpPlanBase):
         self.assertEqual(["s1"], [s["id"] for s in result["referenceWeek"]["sessions"]])
         self.assertIsNone(result["previousWeek"])
 
+    def test_a_repeated_week_keeps_its_attempts(self):
+        ctx = load(self.context_path)
+        sessions = ctx["context"]["history"]["sessions"]
+        sessions.append(dict(sessions[0], id="s2", weekAttempt=2))
+        attempts = [{"number": n, "sessionIds": [s], "trainedDays": ["Día A"], "daysWithoutData": ["Día B", "Día C", "Día D"],
+                     "firstSessionAt": None, "lastSessionAt": None} for n, s in ((1, "s1"), (2, "s2"))]
+        ctx["context"]["nextWeeks"][0].update(referenceSessionIds=["s2"], referenceAttempt=2, referenceAttempts=attempts)
+        with open(self.context_path, "w", encoding="utf-8") as f:
+            json.dump(ctx, f, ensure_ascii=False)
+        result = json.loads(self.tool("get_next_week_brief", {"programId": "programa-faro"})[1])
+        self.assertEqual((2, attempts), (result["brief"]["referenceAttempt"], result["brief"]["referenceAttempts"]))
+        # Both attempts are evidence, and each session says which one it belongs to (none means the first).
+        self.assertEqual([("s1", 1), ("s2", 2)], [(s["id"], s.get("weekAttempt", 1)) for s in result["referenceWeek"]["sessions"]])
+        tool = next(t for t in self.rpc("tools/list")["result"]["tools"] if t["name"] == "get_next_week_brief")
+        self.assertIn("referenceAttempts", tool["description"])
+        error, text = self.tool("create_week_proposal", self.week_proposal(2))
+        self.assertFalse(error, text)
+
     def test_reference_records_do_not_mix_cycles_with_the_same_day_ids(self):
         ctx = load(self.context_path)
         session = ctx["context"]["history"]["sessions"][0]
