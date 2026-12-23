@@ -130,8 +130,9 @@ class ExchangeDeviceTest {
         } finally { scope.cancel(); scope.coroutineContext[Job]!!.join() }
         assertEquals(before, app.repository.state.value); assertEquals(programs, app.programs.library.value)
         click("Cerrar revisión")
-        val edit = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 3000)
-        assertNotNull(edit); edit!!.text = "{}"
+        // Closing a review returns to where the list was, at the saved entry near its end: the field is further up.
+        device.scrollToText("Importar archivo de intercambio")
+        device.setFieldText("{}")
         click("Revisar intercambio")
         assertTrue(device.wait(Until.hasObject(By.textContains("JSON incompatible")), 5000))
         val evidence = File(app.getExternalFilesDir(null), "ent-02-evidence").apply { mkdirs() }
