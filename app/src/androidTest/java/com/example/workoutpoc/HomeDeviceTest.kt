@@ -47,6 +47,8 @@ class HomeDeviceTest {
             val a = app.programs.library.value.programs.single { it.id == "home-device-program" }.findDay("week-one", "day-one-a")!!
             repo.load(a.day.toPlannedSets(), a.source)
             repo.dispatch(repo.state.value.command(WorkoutEvent.StartWorkout))
+            // A work set is only recorded once its RIR is chosen.
+            repo.dispatch(repo.state.value.command(WorkoutEvent.SelectRir, 3))
             repo.dispatch(repo.state.value.command(WorkoutEvent.CompleteSet))
             repo.dispatch(repo.state.value.command(WorkoutEvent.FinishWorkout))
             repo.dispatch(repo.state.value.command(WorkoutEvent.ResetDemo))

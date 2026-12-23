@@ -18,7 +18,8 @@ import java.io.File
 
 /**
  * ENT-04 acceptance on a real WindowManager overlay: a saved program day is trained from Programas, and a set
- * without deviations is recorded with one overlay tap and is already on disk when the tap is reflected.
+ * without deviations is recorded with one overlay tap and is already on disk when the tap is reflected. A work set
+ * needs its RIR first: it is chosen in the first set of an exercise without history, and proposed in the next ones.
  */
 @RunWith(AndroidJUnit4::class)
 class PlannedSessionDeviceTest {
@@ -57,6 +58,17 @@ class PlannedSessionDeviceTest {
 
     private fun scrollTo(text: String): UiObject2 = device.scrollToText(text)
 
+    /** Chooses the RIR a work set needs; until then the overlay asks for it and records nothing. */
+    private fun chooseRir(rir: Int) {
+        val missing = app.repository.state.value
+        assertNull("Nothing to propose a RIR from", missing.values.rir)
+        find(By.res(pkg, "overlay_complete").text("Selecciona el RIR").enabled(false), "missing RIR explained").click()
+        device.waitForIdle()
+        assertEquals("Nothing is recorded without a RIR", missing, app.repository.state.value)
+        find(By.res(pkg, "overlay_rir$rir"), "RIR $rir").click()
+        awaitState("RIR chosen") { it.values.rir == rir }
+    }
+
     private fun awaitState(message: String, condition: (WorkoutState) -> Boolean) {
         val end = SystemClock.elapsedRealtime() + 6_000
         while (SystemClock.elapsedRealtime() < end) {
@@ -85,11 +97,12 @@ class PlannedSessionDeviceTest {
         device.pressHome()
         device.waitForIdle()
 
+        chooseRir(3)
         val before = app.repository.state.value
-        find(By.res(pkg, "overlay_complete"), "complete").click() // the single tap
+        find(By.res(pkg, "overlay_complete").enabled(true), "complete").click() // the single tap
         awaitState("Recorded") { it.records.size == 1 }
         val record = app.repository.state.value.records.single()
-        assertEquals(SetValues(200, 8, null), record.values)
+        assertEquals(SetValues(200, 8, 3), record.values)
         assertEquals("set-one-squat-1", record.prescriptionId)
         assertEquals(before.revision + 1, app.repository.state.value.revision)
 
@@ -127,12 +140,19 @@ class PlannedSessionDeviceTest {
         val onDisk = runBlocking { WorkoutSerializer.readFrom(File(app.filesDir, "datastore/workout.json").inputStream()) }
         assertEquals(app.repository.state.value, onDisk)
 
-        find(By.res(pkg, "overlay_complete"), "complete").click()
+        chooseRir(2)
+        find(By.res(pkg, "overlay_complete").enabled(true), "complete").click()
         awaitState("Press 1 recorded") { it.phase == Phase.Resting && it.records.size == 1 }
         find(By.res(pkg, "overlay_skip"), "skip rest").click()
         awaitState("Press 2 active") { it.phase == Phase.ActiveSet && it.index == 1 }
         find(By.res(pkg, "overlay_title").text("Press ficticio"), "press 2 shown")
         assertFalse("Postpone is only for an exercise's first set", device.hasObject(By.res(pkg, "overlay_postpone")))
+        // The RIR of the previous set is proposed, so this one takes a single tap.
+        find(By.res(pkg, "overlay_complete").enabled(true), "complete with the proposed RIR").click()
+        awaitState("Press 2 recorded with one tap") { it.records.size == 2 }
+        val second = app.repository.state.value.records.last()
+        assertEquals("set-two-press-2", second.prescriptionId)
+        assertEquals(11 to 2, second.values.reps to second.values.rir)
         find(By.res(pkg, "close"), "close overlay").click()
     }
 
