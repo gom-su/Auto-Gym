@@ -77,7 +77,7 @@ class ClaudeChatTest {
         assertEquals("high", body["output_config"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
         assertEquals("default", body["fallbacks"]!!.jsonPrimitive.content)
         assertEquals(true, body["stream"]!!.jsonPrimitive.boolean)
-        // Sonnet 5.5 rejects non-default sampling parameters and a disabled thinking configuration; omitted, thinking is adaptive.
+        // Sonnet 5.6 rejects non-default sampling parameters and any thinking configuration other than adaptive; omitted, thinking is adaptive.
         assertTrue(listOf("temperature", "top_p", "top_k", "thinking").none { it in body })
         val message = body["messages"]!!.jsonArray.single().jsonObject
         assertEquals("user", message["role"]!!.jsonPrimitive.content)
