@@ -31,7 +31,7 @@ Repository secrets:
 
 The federation provider restricts the numeric repository and owner IDs, `refs/heads/main` and this exact workflow path. Its dedicated service account has no exported private JSON key. The original Android keystore is restored only under the ephemeral runner's temporary directory, removed at job end and never uploaded as an artifact. Firebase CLI output, which includes a signed binary-download URL, is also kept out of public workflow logs.
 
-The Firebase project uses Spark with billing disabled. The workflow does not invoke Test Lab, the App Testing agent, Cloud Build, Cloud Storage buckets or other billable products. GitHub Actions uses standard public-repository runners; there are no uploaded build artifacts or configured dependency caches.
+The Firebase project uses Spark with billing disabled. The workflow does not invoke Test Lab, the App Testing agent, Cloud Build, Cloud Storage buckets or other billable products. GitHub Actions uses standard public-repository runners; this workflow uploads no build artifacts and uses no dependency cache. The [device tests](DEVICE_TESTS.md#on-github) use both, in a separate workflow that uses none of these secrets.
 
 ## Versions and local builds
 

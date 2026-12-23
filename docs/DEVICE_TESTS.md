@@ -1,5 +1,62 @@
 # Device (instrumented) tests
 
+The tests in `app/src/androidTest` use the real screens, notifications, floating panel, lock screen and file picker of an emulator. Each class needs a clean install: what one class leaves behind can break another, and some skip themselves when a plan is active.
+
+## On GitHub
+
+[`device-tests.yml`](../.github/workflows/device-tests.yml) runs every class on six emulators at once, in 8 to 12 minutes, without using this computer. It starts:
+
+- on each pull request and each push to `main`, unless only documentation or `mcp/` changed;
+- by hand, on any branch and with some classes only: **Actions > Device tests > Run workflow**, or
+
+```bash
+gh workflow run device-tests.yml --ref my-branch -f classes=HomeDeviceTest,HomeWeekDeviceTest
+```
+
+A newer push cancels the older run of its branch. It is separate from the Firebase delivery: a red run does not stop the APK from reaching the testers.
+
+**Reading a run.** The summary has one row per class. The run is green only if every class ran and none failed:
+
+- `skipped` means that no test of the class ran, so it counts as not green.
+- `not run` means that its emulator stopped before reaching it.
+- Single tests that skipped themselves are listed with their reason. Two always do, in `SessionSurfaceDeviceTest`, because they need a watch.
+
+For each failed class, the `failures-<shard>` artifact (7 days) has the output, logcat and, in `device-test-failures/`, the screen and its node tree at the moment of the failure, before `@After` closes the app. Artifacts are public: tests must use made-up data only.
+
+**How it works.**
+
+- [`scripts/device_tests.py`](../scripts/device_tests.py) finds the classes in the sources, so a new one needs no registration. It splits them by the seconds in `scripts/device_test_seconds.json`; a class missing there still runs. When the shards drift apart, copy the JSON at the end of the **Results** log to that file.
+- Each class starts by removing the app and emptying Downloads. Nothing is retried: a test that fails sometimes shows as failed.
+- `ExchangeFreshInstallTest` runs too, right after `ExchangeDeviceTest`, with the file that class exports and in an app with its own ID.
+- The emulator is the API 36 one with Google APIs, as here, with animations off. It runs in English and in UTC.
+- It has no access to secrets, and a pull request from a fork gets a read-only token.
+- The watch tests in `wear/src/androidTest` are not part of it: they need a Wear OS emulator.
+
+**Limits** ([runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [limits](https://docs.github.com/en/actions/reference/limits), checked on 2026-12-23). Standard runners are free and unlimited for public repositories, with 4 cores and 16 GB, and Linux ones support hardware acceleration for the emulator. The free plan runs 20 jobs at a time for the whole account, and the Firebase delivery shares them. That is why there are six shards and not more: three full runs fit beside a delivery.
+
+### What was measured
+
+| Tried in real runs on 2026-12-23 | Result | Kept |
+|---|---|---|
+| Classes one after another | 27 minutes of tests on one emulator, plus installing and starting it | |
+| Gradle dependency cache (570 MB) | Build of both APKs: 234 s without it, 128 s with it | Yes |
+| Gradle build cache (`--build-cache`, 60 MB more) | Same build: 185 s with both caches empty, 51 s when only tests had changed. A change in the app still compiles it | Yes |
+| More shards | Longest shard by the measured seconds: 273 s with six, 205 s with eight | Six, for the job limit |
+| Emulator snapshot and SDK in the Actions cache | Ready in 49 to 100 s instead of 71 to 124 s, but takes 4.9 GB of the 10 GB of cache | No |
+| Two emulators on one runner | Unstable: with an AVD each, one job of four passed. In the others the first class crashed or never opened the app, and everything ran slower | No |
+| Google ATD image, API 36 | Has no lock screen or usable notification shade: `LockScreenDeviceTest`, `SessionSurfaceDeviceTest`, `WorkoutDeviceTest` and `BodyMeasurementDeviceTest` fail | No |
+| AOSP image (`default`), API 36 | Installs about 20 s faster; one keyboard case fails, and it is not the image used here | No |
+
+### Other ways to depend less on the emulator here
+
+- **More emulators here.** Each takes about 3.9 GB of memory (4.5 GB reserved without a window, 5.4 GB with one) and each Gradle daemon about 1.9 GB, of 31 GB; 3.5 GB were free with one emulator and two daemons running. A second one fits only if other programs are closed. `-no-window` saves about 0.9 GB. The emulator accepts several instances of one AVD with `-read-only`, but when two were started at the same moment on GitHub only one appeared, in three of three tries; two separate AVDs both started.
+- **ATD images** save memory, but these tests need what they leave out.
+- **[Gradle managed devices](https://developer.android.com/studio/test/gradle-managed-devices)** start the same emulators, with the same memory. Their shards do not give each class a clean install.
+- **Tests on the JVM** (Robolectric with Compose) need no emulator. About 20 of the 32 classes only look at the app's own screens, but they are written with UI Automator and would have to be rewritten. Worth it for new tests of a single screen, not to convert these.
+- **Firebase Test Lab** gives [10 runs a day on virtual devices and 5 on physical ones](https://firebase.google.com/docs/test-lab/usage-quotas-pricing) in the free plan the project uses. It adds nothing for the emulator, but it is a way to try a physical phone, which has not been done.
+
+## On an emulator here
+
 Run them on the API 36 emulator (`Workout_API_36`) with the project JDK and SDK, for example:
 
 ```bash
@@ -36,6 +93,16 @@ They cover the [review screen](PROPOSAL_REVIEW.md#the-review-screen): importing 
 `RegenerateSavedWeekDeviceTest` generates the last week of a block again from Hoy, corrects it with feedback, cancels, and replaces the saved week. It uses the real stores with a made-up API key and removes everything afterwards, so it is skipped on a device with a key or an active plan of its own.
 
 ## Status (2026-12-23)
+
+**On GitHub**, the first complete runs failed in four classes. No failure was an app bug; the tests assumed something about the state or the speed of the device, and were corrected:
+
+- **Notification permission.** On a clean install, training a day opens the permission dialog, and Back closed only that dialog. `HomeWeekDeviceTest` now grants the permission first.
+- **A tap before the screen settled.** A change is stored before Hoy draws it, and its message moves what is under it. `HomeWeekDeviceTest` tapped where the control had been. It now waits for each message.
+- **The wrong text field.** `DeviationDeviceTest` typed the note in the session's comment when the set editor had not opened yet. It now takes the field by its label.
+- **An item below the fold.** `ExchangeFreshInstallTest` used its own scrolling, which did not reach the item. It uses the shared helpers.
+- **No rest after the last set.** `RestAlertDeviceTest` expected an alert after the last set of its plan. The plan has one more set now.
+
+**On the emulator here:**
 
 Every class was run on its own clean install (API 36 emulator) with `main` at `076b605`; the classes changed since then, by `main` or by these fixes, were run again with `main` at `2a205e0`. All cases pass, except three that are opt-in and skip themselves: `ExchangeFreshInstallTest` and the two watch cases of `SessionSurfaceDeviceTest`. No failure was an app bug. The tests were corrected:
 
