@@ -90,7 +90,7 @@ fun GenerateScreen(
                     Text(if (ui.regeneratingWeekId != null) "Regenerar la semana aprobada" else "Regenerar la propuesta pendiente",
                         style = MaterialTheme.typography.titleMedium)
                     SupportingText(if (ui.regeneratingWeekId != null)
-                        "Tu nota es el feedback. Claude propone una nueva versión de esta semana; al aprobarla, reemplaza la semana guardada y borra sus registros."
+                        "Tu nota es el feedback. Claude propone una nueva versión de esta semana; al aprobarla, reemplaza la semana guardada y borra todos sus registros, también los de sus intentos anteriores si la repetiste."
                         else "Tu nota es el feedback. Claude recibe la versión anterior y propone una nueva; la anterior se conserva hasta que la nueva se guarde.", small = true)
                     SecondaryAction("Cancelar regeneración", onCancelRegeneration, enabled = !ui.busy)
                 }

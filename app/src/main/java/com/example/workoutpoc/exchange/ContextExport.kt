@@ -2,7 +2,7 @@ package com.example.workoutpoc.exchange
 
 import com.example.workoutpoc.WorkoutApplication
 import com.example.workoutpoc.planning.PlanOutlines
-import com.example.workoutpoc.planning.settledWeeks
+import com.example.workoutpoc.planning.weekProgress
 import com.example.workoutpoc.questions.PlanningQuestions
 import java.time.Instant
 import java.util.UUID
@@ -33,7 +33,7 @@ suspend fun WorkoutApplication.localExchange(type: ExchangeType): ExchangePackag
             outlines = active,
             nextWeeks = active.map { o ->
                 val program = saved.find { it.id == o.programId }
-                PlanOutlines.brief(o, program, sessions, settledWeeks(program, states, weekAnnotations.annotations.value))
+                PlanOutlines.brief(o, program, sessions, weekProgress(program, states, weekAnnotations.annotations.value))
             },
             previousOutlines = (outlines.outlines.value.inactive + outlines.outlines.value.replaced).distinctBy { it.id to it.version },
             comments = inForce,

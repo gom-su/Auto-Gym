@@ -27,6 +27,7 @@
 | `edited_at`, `previous_versions` | Last edit time and number of earlier versions kept in the audit trail |
 | `notes` | Set notes, or cardio notes on cardio rows |
 | `cardio_modality`, `duration_seconds`, `distance`, `distance_unit` | Cardio entry fields as entered |
+| `week_attempt` | Which attempt at its week the session belongs to: 1, or more when the week was [repeated](REPEAT_WEEK.md). Empty for the demo. It is the last column, so the earlier ones keep their position |
 
 A deleted session is not in later exports; files already saved do not change ([deleting a session](SESSION_DELETION.md)).
 

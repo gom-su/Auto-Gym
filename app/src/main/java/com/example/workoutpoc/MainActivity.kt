@@ -183,8 +183,8 @@ class MainActivity : ComponentActivity() {
 
     private val homeActions by lazy {
         com.example.workoutpoc.home.HomeActions(homeModel::closeWeek,
-            { week, day, value -> homeModel.setNotPerformed(com.example.workoutpoc.planning.DayRef(week.program.id, week.week.id, day.id), day.name, value) },
-            homeModel::recordCardio, homeModel::undoLast)
+            { week, day, value -> homeModel.setNotPerformed(week.ref(day), day.name, value) },
+            homeModel::recordCardio, homeModel::repeatWeek, homeModel::cancelRepeat, homeModel::undoLast)
     }
 
     @Composable
@@ -203,6 +203,9 @@ class MainActivity : ComponentActivity() {
                         com.example.workoutpoc.home.HomeLink.Questions -> nav.open(Destination.Questions)
                         com.example.workoutpoc.home.HomeLink.Exchange -> nav.open(Destination.Exchange)
                         com.example.workoutpoc.home.HomeLink.Generate -> nav.open(Destination.Generate)
+                        com.example.workoutpoc.home.HomeLink.RegenerateWeek -> home.summary?.outdated?.let {
+                            generateModel.prepareWeekRegeneration(it.program.id, it.week.id); nav.open(Destination.Generate)
+                        }
                         com.example.workoutpoc.home.HomeLink.Body -> { nav.select(Tab.Progreso); nav.section = ProgressSection.Cuerpo }
                     }
                 }
@@ -242,7 +245,7 @@ class MainActivity : ComponentActivity() {
                     }
                     ProgressSection.Adherencia -> {
                         val adherenceUi by adherenceModel.ui.collectAsStateWithLifecycle()
-                        AdherenceScreen(adherenceUi, nav::back, adherenceModel::refresh, adherenceModel::setNotPerformed, adherenceModel::saveGoals)
+                        AdherenceScreen(adherenceUi, nav::back, adherenceModel::refresh, adherenceModel::setNotPerformed, adherenceModel::cancelRepeat, adherenceModel::saveGoals)
                     }
                     ProgressSection.Cuerpo -> {
                         val log by bodyModel.log.collectAsStateWithLifecycle()
@@ -356,7 +359,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             workoutApp.safely {
                 workoutApp.programs.restore()
-                val selection = workoutApp.programs.library.value.programs.find { it.id == programId }?.findDay(weekId, dayId)
+                val selection = workoutApp.programs.library.value.programs.find { it.id == programId }
+                    ?.findDay(weekId, dayId, workoutApp.repetition.currentAttempt(programId, weekId))
                 if (selection == null) programModel.showMessage("El día ya no existe en el programa guardado.")
                 else when (workoutApp.repository.loadDay(selection)) {
                     com.example.workoutpoc.data.LoadResult.LOADED -> {

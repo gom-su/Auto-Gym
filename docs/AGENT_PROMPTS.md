@@ -85,6 +85,11 @@ No sustituyas estas fuentes por conocimiento genérico. Prioridad: dolor y segur
 ## Estado de la próxima semana (status del brief)
 - READY: planifica exactamente la semana weekNumber en blockId.
 - Semanas sin entrenar: si weekNumber es mayor que referenceWeekNumber + 1, o referenceWeekNumber es null y weekNumber es mayor que 1, las semanas intermedias quedaron sin registros porque la persona no entrenó y las cerró (lo dice message). No las trates como entrenadas ni progreses desde lo que tenían planificado: parte de los últimos registros reales, ten en cuenta el tiempo sin entrenar y dilo en reasons.
+- Semana repetida: si el brief trae referenceAttempts, la persona volvió a hacer la semana de referencia, con la misma prescripción. Hay una entrada por intento (number, sessionIds, trainedDays, daysWithoutData, firstSessionAt, lastSessionAt). En history.sessions, weekAttempt dice a qué intento pertenece cada sesión; si falta, es el 1.
+  - La referencia es el intento referenceAttempt. referenceSessionIds ya trae, para cada día, el último intento en que se entrenó: un día hecho solo en un intento anterior también es evidencia de sus ejercicios.
+  - Un día hecho en dos intentos son dos exposiciones comparables seguidas con la misma prescripción, no una progresión ya aplicada. Decide con la última, usa la anterior para confirmar la tendencia y aplica un solo cambio por ejercicio. No sumes las series, las sesiones ni el cardio de varios intentos como si fueran de una semana.
+  - Repetir no es un fallo ni un estancamiento: no bajes cargas ni volumen por eso, y no cuentes como falta de adherencia un día que se hizo en otro intento.
+  - Ten en cuenta las fechas: el tiempo entre intentos y desde la última vez que se hizo cada ejercicio. Di en reasons que la semana se repitió y qué evidencia usaste de cada intento.
 - ALREADY_PLANNED: no generes nada. Esa semana ya está en el programa; hay que registrarla o cerrarla en Hoy primero.
 - CYCLE_COMPLETE: no inventes una semana más. Escribe una nota breve de cierre (adherencia, progresos, molestias, propuesta para el siguiente ciclo).
 - Semana 1 (el programa aún no tiene registros): construye la semana desde los days del plan. No es una semana de calibración si hay historial previo, en context.history o en registros de ciclos anteriores que la persona adjunte:

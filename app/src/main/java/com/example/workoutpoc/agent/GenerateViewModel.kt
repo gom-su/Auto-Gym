@@ -12,7 +12,7 @@ import com.example.workoutpoc.planning.BriefStatus
 import com.example.workoutpoc.planning.NextWeekBrief
 import com.example.workoutpoc.planning.PlanOutline
 import com.example.workoutpoc.planning.PlanOutlines
-import com.example.workoutpoc.planning.settledWeeks
+import com.example.workoutpoc.planning.weekProgress
 import com.example.workoutpoc.proposal.digest
 import com.example.workoutpoc.workoutApp
 import kotlinx.coroutines.CancellationException
@@ -110,8 +110,11 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun cancelRegeneration() {
+        val ofWeek = regenerationWeek != null
         regenerationWeek = null
         mutableUi.value = mutableUi.value.copy(regeneratingId = null, regeneratingWeekId = null)
+        // The screen was showing that week's own brief: it goes back to the next one.
+        if (ofWeek) refresh()
     }
 
     /**
@@ -138,18 +141,20 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
         // Building and encoding the whole history is kept off the main thread.
         val (data, defaultJson) = withContext(Dispatchers.Default) { app.localExchange(ExchangeType.TrainingContext).let { it to compact.encodeToString(it) } }
         val context = data.context!!
+        app.weekAnnotations.restore()
+        val annotations = app.weekAnnotations.annotations.value
+        val states = (app.repository.archived.value.sessions + app.repository.state.value).distinctBy { it.sessionId }
         // A regeneration asks for one saved week: its brief replaces the next-week brief the context would otherwise carry.
         val brief = if (regenerates == null) context.nextWeeks.firstOrNull()
             ?: throw AgentException("No hay plan activo. Activa uno en Planes de periodización.")
             else {
                 val outline = context.outlines.firstOrNull { it.programId == regenerates.first }
                     ?: throw AgentException("El plan de esta semana ya no está activo.")
-                PlanOutlines.regenerationBrief(outline, context.programs.find { it.id == regenerates.first }, context.history.sessions, regenerates.second)
+                val program = context.programs.find { it.id == regenerates.first }
+                PlanOutlines.regenerationBrief(outline, program, context.history.sessions, regenerates.second, weekProgress(program, states, annotations))
             }
         val contextJson = if (regenerates == null) defaultJson else compact.encodeToString(context.copy(nextWeeks = listOf(brief)))
-        app.weekAnnotations.restore()
-        val states = (app.repository.archived.value.sessions + app.repository.state.value).distinctBy { it.sessionId }
-        val newCycle = regenerates == null && HomePlanner.summary(context.programs, context.outlines, states, app.weekAnnotations.annotations.value).cycleComplete
+        val newCycle = regenerates == null && HomePlanner.summary(context.programs, context.outlines, states, annotations).cycleComplete
         if (!newCycle && brief.status == BriefStatus.CYCLE_COMPLETE)
             throw AgentException("Termina de registrar los días de la última semana antes de generar el nuevo plan.")
         if (!newCycle && brief.status != BriefStatus.READY) throw AgentException(brief.message)
@@ -166,7 +171,9 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
             planGeneration = started
             show(started.start(contextJson, LocalDate.now().toString(), userNote))
         } else {
-            val started = WeekGeneration(opened, brief, taken, { p -> app.proposals.check(p).blocking.map { it.message } })
+            // Regenerating is asking to replace the saved week, so finding it in the program is expected. Approving still asks.
+            val started = WeekGeneration(opened, brief, taken, { p -> app.proposals.check(p).blocking
+                .filterNot { it.code == "WEEK_EXISTS" && p.week.id == regenerates?.second }.map { it.message } }, replaces = regenerates?.second)
             generation = started
             show(started.start(contextJson, LocalDate.now().toString(), userNote))
         }
@@ -225,6 +232,8 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
         // An unreadable key is reported, and the rest of the screen still loads so it can be replaced.
         val keyProblem = try { app.apiKey.restore(); null } catch (e: AgentException) { e.message }
         // Only the plan and its brief are needed to draw the screen; the full context is built when generating.
+        val regenerating = regenerationWeek
+        var refused: String? = null
         val (outline, brief, cycleReady) = withContext(Dispatchers.Default) {
             app.outlines.restore(); app.programs.restore(); app.repository.restore(); app.weekAnnotations.restore()
             val active = app.outlines.outlines.value.active.firstOrNull()
@@ -233,15 +242,26 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
             val summary = HomePlanner.summary(app.programs.library.value.programs, app.outlines.outlines.value.active, states, app.weekAnnotations.annotations.value)
             Triple(active, active?.let { o ->
                 val program = app.programs.library.value.programs.find { it.id == o.programId }
-                PlanOutlines.brief(o, program, sessions, settledWeeks(program, states, app.weekAnnotations.annotations.value))
-            }, summary.cycleComplete)
+                val progress = weekProgress(program, states, app.weekAnnotations.annotations.value)
+                // A saved week that is regenerated has its own brief: it is ready even when nothing in it was trained yet.
+                regenerating?.takeIf { it.first == o.programId }?.let { (_, weekId) ->
+                    try { PlanOutlines.regenerationBrief(o, program, sessions, weekId, progress) }
+                    catch (e: IllegalArgumentException) { refused = e.message; null }
+                } ?: PlanOutlines.brief(o, program, sessions, progress)
+            }, summary.cycleComplete && (regenerating == null || refused != null))
+        }
+        // Asked for while this was loading: the refresh that came with it was ignored, so what was read is of another week.
+        if (regenerationWeek != regenerating) return load()
+        if (refused != null) {
+            regenerationWeek = null
+            mutableUi.value = mutableUi.value.copy(regeneratingWeekId = null)
         }
         app.proposals.restore(); app.exchanges.restore()
         val decided = app.proposals.state.value.decisions.map { it.importId }.toSet()
         mutableUi.value = mutableUi.value.copy(ready = true, key = app.apiKey.status.value, outline = outline,
             brief = brief, cycleReady = cycleReady,
             pending = app.exchanges.archive.value.packages.count { it.proposal?.programId == outline?.programId && outline != null && it.importId !in decided },
-            message = keyProblem ?: mutableUi.value.message)
+            message = keyProblem ?: refused ?: mutableUi.value.message)
     }
 
     private fun discard() {

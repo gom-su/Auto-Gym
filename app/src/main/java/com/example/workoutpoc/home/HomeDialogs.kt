@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.example.workoutpoc.domain.cardioIsDone
 import com.example.workoutpoc.planning.CardioPrescription
 import com.example.workoutpoc.planning.DayAdherence
+import com.example.workoutpoc.planning.joinNames
 import com.example.workoutpoc.ui.AppIcons
 import com.example.workoutpoc.ui.SupportingText
 import com.example.workoutpoc.ui.theme.Spacing
@@ -38,7 +39,7 @@ private const val MAX_MINUTES = 1440
 @Composable
 internal fun CloseWeekDialog(week: CurrentWeek, canGenerate: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val names = week.waiting.map { it.day.name }
-    val days = if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString(", ") + " y " + names.last()
+    val days = names.joinNames()
     val next = when {
         week.following != null -> "Después sigue ${week.following.name}."
         week.endsCycle -> "Es la última semana del ciclo: después podrás generar un plan nuevo."
@@ -54,6 +55,34 @@ internal fun CloseWeekDialog(week: CurrentWeek, canGenerate: Boolean, onDismiss:
             }
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Cerrar semana") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
+}
+
+/** What starting [target] over does, before doing it: what is pending again, what stays and what waits. */
+@Composable
+internal fun RepeatWeekDialog(target: RepeatableWeek, proposalPending: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val again = when (target.trained.size) {
+        0 -> "."
+        target.week.days.size -> ", también los que ya entrenaste."
+        else -> ", también ${target.trained.joinNames()}."
+    }
+    val waits = when {
+        target.following != null -> "${target.following.name} espera a que termines." +
+            if (target.followingRegenerable) " Después puedes regenerarla con los datos nuevos." else ""
+        proposalPending -> "La propuesta que tienes por revisar no incluye lo que vas a repetir. Puedes regenerarla cuando termines."
+        else -> null
+    }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("¿Repetir ${target.week.name}?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text("Todos sus días vuelven a estar pendientes$again")
+                Text(if (target.trained.isEmpty()) "El intento anterior queda guardado en Progreso › Adherencia."
+                    else "Lo que ya entrenaste se conserva, y el agente lo tendrá en cuenta al planificar la semana siguiente.")
+                waits?.let { Text(it) }
+                SupportingText("Puedes deshacerlo mientras no registres nada en la repetición.")
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Repetir semana") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
 
