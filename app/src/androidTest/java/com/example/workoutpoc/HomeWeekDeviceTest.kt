@@ -40,6 +40,13 @@ class HomeWeekDeviceTest {
         val end = SystemClock.elapsedRealtime() + 6_000
         while (!condition()) { if (SystemClock.elapsedRealtime() > end) fail(what); SystemClock.sleep(50) }
     }
+    /**
+     * Waits for the message of the last change and for the screen to rest. The change is stored before it is drawn, and its
+     * message pushes everything under it: a tap in between lands where the control was.
+     */
+    private fun shown(message: String) {
+        assertNotNull("Missing: $message", device.awaitFresh(By.textStartsWith(message), 5_000)); device.waitForIdle()
+    }
     /** Trains the only set of the loaded day (a work set needs its RIR) and archives the session. */
     private suspend fun trainLoaded() {
         val repo = app.repository
@@ -75,14 +82,17 @@ class HomeWeekDeviceTest {
         assertNotNull(device.scrollToText("Siguiente: Día B"))
         device.clickText("Marcar Día B como no realizado")
         await("Day B was not marked") { marked() == setOf("hw-b") }
+        shown("Día B marcado como no realizado.")
         device.clickText("Deshacer")
         await("The mark was not undone") { marked().isEmpty() }
+        shown("Cambio deshecho.")
 
         device.clickText("Opciones"); device.clickText("Cerrar semana")
         assertTrue(device.wait(Until.hasObject(By.text("Día B y Día D quedarán como no realizados.")), 5_000))
         // The dialog is the active window, so its button is the first match.
         device.clickText("Cerrar semana")
         await("The week was not closed") { marked() == setOf("hw-b", "hw-d") }
+        shown("Semana 1 cerrada.")
         assertNotNull(device.scrollToText("Siguiente: Día E"))
         assertEquals("Closing a week never adds sessions", 1, archived().size)
         device.clickText("Deshacer")
@@ -96,6 +106,7 @@ class HomeWeekDeviceTest {
         assertTrue(device.wait(Until.hasObject(By.text("Todos sus días vuelven a estar pendientes, también Día A.")), 5_000))
         device.clickText("Repetir semana")
         await("The week was not repeated") { attempts() == 2 }
+        shown("Semana 1 empieza de nuevo: intento 2.")
     }
 
     @Test fun a_week_is_repeated_undone_and_trained_again() {
@@ -106,12 +117,14 @@ class HomeWeekDeviceTest {
         assertEquals("What was trained stays", 1, archived().size)
         device.clickText("Deshacer")
         await("The repeat was not undone") { attempts() == 1 }
+        shown("Cambio deshecho.")
         assertNotNull(device.scrollToText("Siguiente: Día B"))
 
         repeatWeek()
         // Later, without the message: the menu still takes it back.
         device.clickText("Opciones"); device.clickText("Cancelar la repetición")
         await("The repeat was not cancelled") { attempts() == 1 }
+        shown("Repetición cancelada.")
 
         repeatWeek()
         device.clickText("Entrenar Día A")
