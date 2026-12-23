@@ -85,9 +85,9 @@ class HistoryTest {
         assertEquals("", skipped[HistoryCsv.header.indexOf("load")]); assertEquals("", skipped[HistoryCsv.header.indexOf("reps")])
         assertEquals("PARTIAL (ENDED_EARLY)", skipped[HistoryCsv.header.indexOf("session_status")])
         assertEquals("1970-01-01T00:00:00Z".length, skipped[HistoryCsv.header.indexOf("started_at")].length)
-        assertTrue(rows[2].endsWith(",1,\"Nota, con \"\"comillas\"\"\",,,,"))
+        assertTrue(rows[2].endsWith(",1,\"Nota, con \"\"comillas\"\"\",,,,,1"))
         assertTrue(rows[3].contains(",cardio,"))
-        assertTrue(rows[3].endsWith(",'=1+1,Bici,600,,"))
+        assertTrue(rows[3].endsWith(",'=1+1,Bici,600,,,1"))
     }
 
     @Test fun `programs are listed once and totals count only the listed sessions`() = runTest {

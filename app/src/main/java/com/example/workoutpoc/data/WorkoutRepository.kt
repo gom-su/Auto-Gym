@@ -89,15 +89,16 @@ class WorkoutRepository(
         allowed(mutableState.value, now) && dispatchLocked(command, now)
     }
 
-    /** Loads a planned day as the next session. Never replaces a session in progress. */
+    /**
+     * Loads a planned day as the next session. Never replaces a session in progress. Its previous values come from the last
+     * time that same day was trained in an earlier attempt at the week, and otherwise from [previousWeekId].
+     */
     suspend fun load(plan: List<PlannedSet>, source: SessionSource, previousWeekId: String? = null,
                      cardioPlan: List<PlannedCardio> = emptyList()): LoadResult = mutex.withLock {
         loadLocked()
         val previous = mutableState.value
         if (previous.phase.inProgress) return@withLock LoadResult.SESSION_IN_PROGRESS
-        val references = previousWeekId?.let {
-            previousWorkSets(mutableHistory.value.sessions + previous, source.programId, it, plan)
-        }.orEmpty()
+        val references = previousWorkSets(mutableHistory.value.sessions + previous, source, previousWeekId, plan)
         val next = reducer.load(previous, plan, source, idFactory(), references, cardioPlan)
         WorkoutValidation.validate(next)
         archiveLocked(previous)
@@ -137,7 +138,8 @@ class WorkoutRepository(
 
     /**
      * Records a day's planned cardio as done without the timer (see [withCardioDone]). A day already trained gets it in that
-     * session, archived or still open for review; a [cardioOnly] day with none gets a finished session of its own.
+     * session, archived or still open for review; a [cardioOnly] day with none gets a finished session of its own. Only the
+     * sessions of the same attempt at the week count: a repeated day gets its own cardio.
      * Returns null, changing nothing, when the day is being trained, its cardio is already done or it has no session to
      * complete.
      */
@@ -145,7 +147,7 @@ class WorkoutRepository(
         mutex.withLock {
             loadLocked()
             val sessions = (history.read().sessions + mutableState.value).distinctBy { it.sessionId }.filter {
-                it.belongsTo(source.programId, source.weekId) && it.source?.dayId == source.dayId
+                it.belongsTo(source.programId, source.weekId) && it.source?.dayId == source.dayId && it.source.attempt == source.attempt
             }
             if (sessions.any { it.phase.inProgress || (it.cardioPlan.isNotEmpty() && it.plannedCardioComplete) }) return@withLock null
             val previous = sessionMissingCardio(sessions)
@@ -300,7 +302,7 @@ class WorkoutRepository(
     }
 
     /**
-     * Deletes every record of one week: its archived sessions and the current session when it belongs to that week.
+     * Deletes every record of one week, in all its attempts: its archived sessions and the current session when it belongs to that week.
      * Refused while that week's session is in progress. Returns how many sessions were removed.
      */
     suspend fun deleteWeekRecords(programId: String, weekId: String): Int = mutex.withLock {
@@ -310,6 +312,21 @@ class WorkoutRepository(
         if (currentMatches && current.phase.inProgress)
             throw IllegalStateException("Hay una sesión en curso de esa semana. Termínala antes de reemplazarla.")
         deleteRecordsLocked(currentMatches) { it.belongsTo(programId, weekId) }.size
+    }
+
+    /**
+     * Drops a day of one week that was loaded but never started, so a session is not recorded in an attempt that is no
+     * longer the current one. Returns false, changing nothing, while any session is in progress.
+     */
+    suspend fun discardPrepared(programId: String, weekId: String): Boolean = mutex.withLock {
+        loadLocked()
+        val current = mutableState.value
+        if (current.phase.inProgress) return@withLock false
+        if (current.phase == Phase.Idle && current.belongsTo(programId, weekId)) {
+            storage.write(WorkoutState())
+            mutableState.value = WorkoutState()
+        }
+        true
     }
 
     /** Deletes a program's saved sessions and returns the count and session IDs. */
@@ -378,13 +395,15 @@ class WorkoutRepository(
     }
 }
 
-private fun previousWorkSets(sessions: List<WorkoutState>, programId: String, weekId: String,
+/** The first completed work set of each exercise: from this same day in an earlier attempt, latest first, then from the week before. */
+private fun previousWorkSets(sessions: List<WorkoutState>, source: SessionSource, previousWeekId: String?,
                              plan: List<PlannedSet>): Map<String, PreviousWorkSet> = buildMap {
     val exerciseIds = plan.mapNotNull { it.exerciseId }.toSet()
-    val previousSessions = sessions.filter {
-        it.source?.programId == programId && it.source.weekId == weekId
-    }.distinctBy { it.sessionId }.sortedBy { it.startedAtMillis ?: Long.MAX_VALUE }
-    for (session in previousSessions) {
+    val order = compareByDescending<WorkoutState> { it.source!!.attempt }.thenBy { it.startedAtMillis ?: Long.MAX_VALUE }
+    val ofProgram = sessions.filter { it.source?.programId == source.programId }.distinctBy { it.sessionId }.sortedWith(order)
+    val sameDay = ofProgram.filter { it.source!!.weekId == source.weekId && it.source.dayId == source.dayId && it.source.attempt < source.attempt }
+    val weekBefore = ofProgram.filter { it.source!!.weekId == previousWeekId }
+    for (session in sameDay + weekBefore) {
         val firstWorkSets = session.plan.withIndex()
             .filter { it.value.setType == SetType.WORK && it.value.exerciseId in exerciseIds }
             .distinctBy { it.value.exerciseId }

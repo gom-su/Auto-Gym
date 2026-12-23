@@ -321,7 +321,7 @@ private fun DeleteSessionDialog(p: SessionDeletionPreview, onConfirm: () -> Unit
                     Text(p.contents())
                 }
                 Text("Desaparecerá del historial, las gráficas y tu progreso." +
-                    (p.dayStatusAfter?.let { " En tu plan, ${p.dayName} quedará como «$it»." } ?: ""))
+                    (p.dayStatusAfter?.let { " ${p.attempt?.let { n -> "En el intento $n de la semana" } ?: "En tu plan"}, ${p.dayName} quedará como «$it»." } ?: ""))
                 if (p.comments > 0) Text(if (p.comments == 1) "El comentario que escribiste en ella se conserva para el agente."
                     else "Los ${p.comments} comentarios que escribiste en ella se conservan para el agente.")
                 Text("No se puede deshacer, salvo que restaures un respaldo que la incluya.")

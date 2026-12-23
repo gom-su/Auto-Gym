@@ -33,10 +33,20 @@ data class StagnationReport(val alerts: List<StagnationAlert>, val insufficient:
 
 private fun better(a: EvidencePoint, b: EvidencePoint) = a.topLoadTenths > b.topLoadTenths || (a.topLoadTenths == b.topLoadTenths && a.repsAtTop > b.repsAtTop)
 
+/** [exposures] in time order, with the attempts at one day of a repeated week reduced to the best of them (the latest on a tie). */
+private fun oncePerRepeatedDay(exposures: List<Exposure>): List<Exposure> {
+    val best = exposures.groupBy { Triple(it.programId, it.weekId, it.dayId) }.values.flatMap { same ->
+        if (same.none { it.attempt > 1 }) same
+        else listOf(same.maxWith(compareBy({ it.topLoadTenths }, { it.bestRepsAtTopLoad }, { it.startedAtMillis })))
+    }.toSet()
+    return exposures.filter { it in best }
+}
+
 /**
  * Rule: in each unit/basis group, take the last [StagnationSettings.exposures] comparable exposures (completed work
  * sets, not deload weeks) spanning at least [StagnationSettings.minSpanDays]. If none of them beats the best point
- * reached before the window — a higher top load, or the same top load for more reps — a stagnation alert is raised.
+ * reached before the window — a higher top load, or the same top load for more reps — a stagnation alert is raised. A day
+ * done again because its week was repeated counts once, with its best result: the plan asked for the same, not for more.
  * Without enough comparable data nothing is inferred: the group is reported as insufficient evidence.
  */
 fun stagnation(exerciseIds: Map<String, String>, sessions: List<WorkoutState>, annotations: WeekAnnotations,
@@ -47,8 +57,9 @@ fun stagnation(exerciseIds: Map<String, String>, sessions: List<WorkoutState>, a
         exposures(id, sessions).forEach { group ->
             val all = group.exposures.sortedBy { it.startedAtMillis }
             val deloads = all.count { annotations.isDeload(it.programId, it.weekId) }
-            val points = all.filter { !annotations.isDeload(it.programId, it.weekId) && it.workSets > 0 && it.topLoadTenths != null }
-                .map { EvidencePoint(it.startedAtMillis, it.label, it.topLoadTenths!!, it.bestRepsAtTopLoad!!, it.minRir) }
+            val comparable = all.filter { !annotations.isDeload(it.programId, it.weekId) && it.workSets > 0 && it.topLoadTenths != null }
+            val counted = oncePerRepeatedDay(comparable)
+            val points = counted.map { EvidencePoint(it.startedAtMillis, it.label, it.topLoadTenths!!, it.bestRepsAtTopLoad!!, it.minRir) }
             val needed = settings.exposures + 1
             if (points.size < needed) {
                 insufficient += InsufficientEvidence(id, name, group.unit, group.basis,
@@ -68,6 +79,7 @@ fun stagnation(exerciseIds: Map<String, String>, sessions: List<WorkoutState>, a
             val limitations = mutableListOf("Solo series de trabajo completadas; aproximaciones y series omitidas no cuentan.",
                 "Compara carga máxima y repeticiones a esa carga; no estima 1RM ni considera el volumen total.")
             if (deloads > 0) limitations += "Se excluyeron $deloads exposiciones de semanas de descarga."
+            if (counted.size < comparable.size) limitations += "Hubo semanas repetidas: cada día repetido cuenta una vez, con su mejor resultado."
             val noRir = window.count { it.minRir == null }
             if (noRir > 0) limitations += "$noRir exposiciones de la ventana sin RIR registrado: el esfuerzo no puede compararse."
             if (window.mapNotNull { it.minRir }.let { r -> r.isNotEmpty() && reference.minRir != null && r.max() > reference.minRir })

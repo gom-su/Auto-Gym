@@ -242,6 +242,21 @@ class SessionDeletionTest {
         assertNull(deletion.preview("unknown"))
     }
 
+    @Test fun `in a repeated week the confirmation is about the attempt of the session`() = runTest {
+        restore()
+        val first = train("week-one", "day-one-a")
+        assertNull(deletion.preview(first)!!.attempt)
+        annotations.setAttempts(program.id, "week-one", 2)
+        repo.loadDay(program.findDay("week-one", "day-one-a", 2)!!)
+        go(WorkoutEvent.StartWorkout); repo.completeSet(); go(WorkoutEvent.SkipRest); repo.completeSet()
+        val second = repo.state.value.sessionId
+        deletion.preview(first)!!.let { assertEquals(listOf("Semana 1", 1, "Sin registro"), listOf(it.weekName, it.attempt, it.dayStatusAfter)) }
+        deletion.preview(second)!!.let { assertEquals(listOf("Semana 1 · intento 2", 2, "Sin registro"), listOf(it.weekName, it.attempt, it.dayStatusAfter)) }
+        assertTrue(deletion.delete(second))
+        assertEquals("the repeat stays open", DayStatus.NO_RECORD, status("week-one", "day-one-a"))
+        assertEquals(listOf(first), sessions().filter { it.source != null }.map { it.sessionId })
+    }
+
     @Test fun `cardio only and demo sessions can be deleted`() = runTest {
         restore()
         go(WorkoutEvent.StartWorkout); repo.completeSet(); go(WorkoutEvent.FinishWorkout)

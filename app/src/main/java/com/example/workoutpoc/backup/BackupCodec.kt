@@ -239,7 +239,7 @@ data class BackupCounts(
         "Mediciones corporales" to "$measurements",
         "Ejercicios del catálogo" to "$exercises" + if (aliases > 0) " ($aliases alias)" else "",
         "Respuestas de planificación" to "$answers",
-        "Descargas, días no realizados y metas" to "$annotations",
+        "Descargas, días no realizados, semanas repetidas y metas" to "$annotations",
         "Migraciones de Obsidian" to "$migrations"
     )
 }
@@ -253,7 +253,7 @@ fun BackupData.counts(): BackupCounts {
         plans = planOutlines.active.size + planOutlines.inactive.size + planOutlines.replaced.size,
         exchanges = exchanges.packages.size, decisions = proposals.decisions.size, measurements = measurements.measurements.size,
         exercises = exercises.exercises.size, aliases = exercises.exercises.sumOf { it.aliases.size }, answers = planningAnswers.answers.size,
-        annotations = weekAnnotations.deloads.size + weekAnnotations.notPerformed.size +
+        annotations = weekAnnotations.deloads.size + weekAnnotations.notPerformed.size + weekAnnotations.repeats.size +
             listOfNotNull(weekAnnotations.goals.sessionsPerWeek, weekAnnotations.goals.cardioMinutesPerWeek).size,
         migrations = migrations.documents.size,
         session = when {

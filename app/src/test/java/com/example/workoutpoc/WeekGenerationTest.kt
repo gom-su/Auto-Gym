@@ -104,6 +104,15 @@ class WeekGenerationTest {
         assertTrue(chat.sent[1].contains("blockId debe ser b1"))
     }
 
+    @Test fun `a saved week is regenerated under its own ID`() = runTest {
+        val saved = ExchangeCodec.decode(week).proposal!!.week.id
+        val chat = ScriptedChat(AgentReply(week.replace("\"$saved\"", "\"otra-semana\"")), AgentReply(week))
+        val step = WeekGeneration(chat, brief, emptySet(), rules, replaces = saved).start("{}", "2026-11-10", null)
+        assertEquals(saved, (step as GenerationStep.Proposal).pkg.proposal!!.week.id)
+        assertTrue(chat.sent[0].contains("ya está guardada con el ID $saved"))
+        assertTrue(chat.sent[1].contains("week.id debe ser $saved"))
+    }
+
     @Test fun `blocking issues from the rules are sent back for correction`() = runTest {
         var calls = 0
         val chat = ScriptedChat(AgentReply(week), AgentReply(week))

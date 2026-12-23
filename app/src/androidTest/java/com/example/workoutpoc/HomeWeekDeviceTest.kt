@@ -19,7 +19,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Hoy settles what was not trained in the app: a day not performed, a closed week and cardio without the timer. */
+/** Hoy settles what was not trained in the app (a day not performed, a closed week, cardio without the timer) and repeats a week. */
 @RunWith(AndroidJUnit4::class)
 class HomeWeekDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -70,7 +70,7 @@ class HomeWeekDeviceTest {
         device.clickText("Deshacer")
         await("The mark was not undone") { marked().isEmpty() }
 
-        device.clickText("Cerrar semana")
+        device.clickText("Opciones"); device.clickText("Cerrar semana")
         assertTrue(device.wait(Until.hasObject(By.text("Día B y Día D quedarán como no realizados.")), 5_000))
         // The dialog is the active window, so its button is the first match.
         device.clickText("Cerrar semana")
@@ -80,6 +80,43 @@ class HomeWeekDeviceTest {
         device.clickText("Deshacer")
         await("The week was not reopened") { marked().isEmpty() }
         assertNotNull(device.scrollToText("Siguiente: Día B"))
+    }
+
+    private fun attempts() = app.weekAnnotations.annotations.value.attempts(programId, "home-week-1")
+    private fun repeatWeek() {
+        device.clickText("Opciones"); device.clickText("Repetir semana")
+        assertTrue(device.wait(Until.hasObject(By.text("Todos sus días vuelven a estar pendientes, también Día A.")), 5_000))
+        device.clickText("Repetir semana")
+        await("The week was not repeated") { attempts() == 2 }
+    }
+
+    @Test fun a_week_is_repeated_undone_and_trained_again() {
+        assertNotNull(device.scrollToText("Siguiente: Día B"))
+        repeatWeek()
+        assertNotNull(device.scrollToText("Siguiente: Día A"))
+        assertNotNull(device.scrollToText("SEMANA 1 · BLOQUE FICTICIO · INTENTO 2"))
+        assertEquals("What was trained stays", 1, archived().size)
+        device.clickText("Deshacer")
+        await("The repeat was not undone") { attempts() == 1 }
+        assertNotNull(device.scrollToText("Siguiente: Día B"))
+
+        repeatWeek()
+        // Later, without the message: the menu still takes it back.
+        device.clickText("Opciones"); device.clickText("Cancelar la repetición")
+        await("The repeat was not cancelled") { attempts() == 1 }
+
+        repeatWeek()
+        device.clickText("Entrenar Día A")
+        await("Day A was not loaded in the second attempt") { app.repository.state.value.source?.let { it.dayId == "hw-a" && it.attempt == 2 } == true }
+        runBlocking { for (event in listOf(WorkoutEvent.StartWorkout, WorkoutEvent.CompleteSet, WorkoutEvent.ResetDemo))
+            app.repository.dispatch(app.repository.state.value.command(event)) }
+        assertEquals(listOf(1, 2), archived().map { it.source!!.attempt }.sorted())
+        device.pressBack()
+        assertNotNull(device.scrollToText("Siguiente: Día B"))
+        device.clickText("Opciones")
+        assertTrue(device.wait(Until.hasObject(By.text("Repetir semana")), 5_000))
+        assertFalse("A repeat with records is kept", device.hasObject(By.text("Cancelar la repetición")))
+        device.pressBack()
     }
 
     @Test fun cardio_is_recorded_without_the_timer_and_undone() {
