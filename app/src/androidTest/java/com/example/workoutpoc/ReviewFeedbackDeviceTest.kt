@@ -9,7 +9,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
 import com.example.workoutpoc.agent.*
 import com.example.workoutpoc.exchange.*
 import com.example.workoutpoc.planning.*
@@ -26,7 +25,7 @@ class ReviewFeedbackDeviceTest {
     private fun week(id: String, name: String, kg: Double) = WeekPlan(id, name, 1, listOf(SessionPlan("$id-a", "Día A", listOf(
         ExercisePrescription("$id-e", "squat", "Sentadilla ficticia", listOf(SetPrescription("$id-s", 10, 2, PrescribedLoad(kg, LoadUnit.KG, LoadBasis.TOTAL), 90)))))))
 
-    private fun shown(text: String) = assertTrue("Missing: $text", device.wait(Until.hasObject(By.textStartsWith(text)), 6_000))
+    private fun shown(text: String) = assertNotNull("Missing: $text", device.awaitFresh(By.textStartsWith(text), 6_000))
 
     @Test fun feedbackIsWrittenSentAndFollowedWithoutLeavingTheReview() {
         device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard")

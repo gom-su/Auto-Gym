@@ -6,7 +6,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
 import com.example.workoutpoc.agent.*
 import com.example.workoutpoc.domain.WorkoutEvent
 import com.example.workoutpoc.domain.command
@@ -74,7 +73,7 @@ class RegenerateSavedWeekDeviceTest {
 
     @After fun reset() { if (prepared) runBlocking { clear(); app.apiKey.clear() }; device.pressHome() }
 
-    private fun shown(text: String) = assertTrue("Missing: $text", device.wait(Until.hasObject(By.textStartsWith(text)), 8_000))
+    private fun shown(text: String) = assertNotNull("Missing: $text", device.awaitFresh(By.textStartsWith(text), 8_000))
     private fun pending() = app.exchanges.archive.value.packages.filter { it.proposal?.programId == programId && app.proposals.decisionFor(it.importId) == null }
 
     @Test fun the_last_week_of_a_block_is_generated_again_corrected_and_replaced() {

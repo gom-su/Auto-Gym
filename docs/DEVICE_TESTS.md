@@ -39,6 +39,7 @@ Every class was run on its own clean install (API 36 emulator) with `main` at `0
 - **List position.** Closing a review returns to where the list was. `ExchangeDeviceTest` expected the field at the top to be on screen, which was only true with a short archive: it failed after `ProposalDeviceTest`, which leaves a package saved.
 - **Slow first start.** `openDemo()` pressed Back when the app had not drawn within 1.5 s, which closed it on the first start after installing (2.6 s in the failing run). It now waits for the first screen. This affected `WorkoutDeviceTest` and `NotificationLatencyTest`, not on every run.
 - **Bubble.** One `SessionSurfaceDeviceTest` case took the panel's card for the bubble, because both name the next exercise. It now waits for the bubble itself.
+- **Text that changes in place.** `RegenerateSavedWeekDeviceTest` sometimes timed out waiting for a banner that was already on screen: `wait(Until…)` kept reading the old text from UiAutomation's node cache. Wait for a status, a replaced banner or a live value with `awaitFresh` (`UiScroll.kt`), which clears that cache on each try.
 
 `HomeDeviceTest`, `HomeWeekDeviceTest` and one `PlannedSessionDeviceTest` case skip themselves when a plan is active. Run them on a clean install: with seeded data the run ends in OK without having checked them.
 

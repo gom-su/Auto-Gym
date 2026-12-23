@@ -96,7 +96,7 @@ class HistoryDeviceTest {
             assertNotNull(field, device.wait(Until.findObject(By.desc("Aumentar $field")), 5_000))
         }
         device.findObject(By.desc("Aumentar objetivo de descanso")).click()
-        assertNotNull(device.wait(Until.findObject(By.text("Sin guardar: 1 serie")), 5_000))
+        assertNotNull(device.awaitFresh(By.text("Sin guardar: 1 serie"), 5_000))
         device.clickText("Guardar cambios")
         assertNotNull(device.wait(Until.findObject(By.textContains("tiempos corregidos")), 10_000))
         device.pressHome()

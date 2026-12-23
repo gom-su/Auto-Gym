@@ -2,6 +2,7 @@ package com.example.workoutpoc
 
 import android.os.SystemClock
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
@@ -12,12 +13,6 @@ import androidx.test.uiautomator.Until
 import org.junit.Assert.fail
 
 /**
- * Finds a node whose text starts with [text], dragging the screen down to the end and then back up.
- * Drags are slow (no fling), so content does not keep moving after a match; the match is re-found once the list
- * has settled before it is returned. Node scroll actions are avoided: Compose lazy lists do not expose them
- * reliably, and single-line text fields are scrollable nodes too.
- */
-/**
  * Drops UiAutomation's cached accessibility nodes (API 34+). A Compose list item that only changes state after it
  * scrolled in (e.g. a button re-enabled when loading ends) can otherwise keep a cached node without its label child,
  * and further drags at the end of the list send no event that would refresh it.
@@ -27,6 +22,27 @@ fun freshTree() {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
 }
 
+/**
+ * Waits for [selector], reading the tree anew each time. For text that changes in place (a status, a banner replaced by
+ * the next one, a value that follows what is typed): `wait(Until…)` can keep seeing the old text of the cached node until
+ * it times out, although the screen already shows the new one.
+ */
+fun UiDevice.awaitFresh(selector: BySelector, timeoutMillis: Long): UiObject2? {
+    val end = SystemClock.elapsedRealtime() + timeoutMillis
+    while (true) {
+        freshTree()
+        try { findObject(selector)?.let { return it } } catch (_: StaleObjectException) { }
+        if (SystemClock.elapsedRealtime() >= end) return null
+        SystemClock.sleep(100)
+    }
+}
+
+/**
+ * Finds a node whose text starts with [text], dragging the screen down to the end and then back up.
+ * Drags are slow (no fling), so content does not keep moving after a match; the match is re-found once the list
+ * has settled before it is returned. Node scroll actions are avoided: Compose lazy lists do not expose them
+ * reliably, and single-line text fields are scrollable nodes too.
+ */
 fun UiDevice.scrollToText(text: String, contains: Boolean = false): UiObject2 {
     val selector = if (contains) By.textContains(text) else By.textStartsWith(text)
     fun settled(): UiObject2? { waitForIdle(); SystemClock.sleep(250); freshTree(); return try { findObject(selector) } catch (_: StaleObjectException) { null } }

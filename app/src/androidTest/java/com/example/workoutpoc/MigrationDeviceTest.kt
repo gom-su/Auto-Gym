@@ -121,7 +121,7 @@ class MigrationDeviceTest {
         click("Advertencias (${expected.issues.size})")
         UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().description(checkDescription))
         tapDesc(checkDescription)
-        assertTrue(device.wait(Until.hasObject(By.text("Pendiente de revisión")), 5_000))
+        assertNotNull(device.awaitFresh(By.text("Pendiente de revisión"), 5_000))
         runBlocking { app.migrations.restore() }
         assertFalse(app.migrations.archive.value.documents.single { it.id == expected.id }.issues.first().acknowledged)
         assertEquals(workout, app.repository.state.value)
@@ -139,7 +139,7 @@ class MigrationDeviceTest {
         pick("ent-03-invalid.md")
         assertTrue(device.wait(Until.hasObject(By.text("El archivo no es UTF-8 válido.")), 8_000))
         pick("ent-03-large.md")
-        assertTrue(device.wait(Until.hasObject(By.text("El archivo supera 1 MiB.")), 8_000))
+        assertNotNull(device.awaitFresh(By.text("El archivo supera 1 MiB."), 8_000))
         scrollTop()
         device.setFieldText("# Semana antigua\n### Martes\nTexto sin formato Workout v3.")
         click("Revisar Markdown")
