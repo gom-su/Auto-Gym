@@ -83,18 +83,33 @@ fun visits(log: MeasurementLog, zone: ZoneId): List<BodyVisit> =
 enum class TrendKind { MEASURED, CALCULATED, OLDER }
 data class TrendPoint(val atMillis: Long, val value: Double)
 
-/** One line of the trends: a single quantity, unit and method, oldest point first. */
-data class BodyTrend(val title: String, val kind: TrendKind, val unit: MeasureUnit, val method: MeasureMethod, val points: List<TrendPoint>)
+/**
+ * One line of the trends: a single quantity, unit and [method], oldest point first. Weight has no [method], since it is
+ * one line whatever weighed it; [joinsMethods] tells when more than one did.
+ */
+data class BodyTrend(val title: String, val kind: TrendKind, val unit: MeasureUnit, val method: MeasureMethod?, val points: List<TrendPoint>,
+                     val joinsMethods: Boolean = false)
 
-/** Every series that can be read as a trend. Methods and units are never mixed, nor converted, in one. */
+/** A weight means the same whatever weighed it; body composition does not. */
+private val VisitField.sameForEveryMethod: Boolean get() = metric == BodyMetric.BODY_MASS
+
+/**
+ * Every series that can be read as a trend. Units are never mixed nor converted, and methods only meet in the weight,
+ * which takes the latest reading of each day (the last one stored if their times are equal).
+ */
 fun trends(log: MeasurementLog, zone: ZoneId): List<BodyTrend> {
     fun <K> Iterable<Pair<K, TrendPoint>>.series(make: (K, List<TrendPoint>) -> BodyTrend) =
         groupBy({ it.first }, { it.second }).map { (key, points) -> make(key, points.sortedBy { it.atMillis }) }
             // Of the methods of one quantity, the one in use now goes first.
             .sortedByDescending { it.points.last().atMillis }
     val measured = log.measurements.sortedBy { it.order }.groupBy { it.field }.flatMap { (field, all) ->
-        all.map { it.method to TrendPoint(it.measuredAtMillis, it.value) }.series { method, points ->
-            BodyTrend(field.title, if (field in VisitField.entered) TrendKind.MEASURED else TrendKind.OLDER, field.unit, method, points)
+        val kind = if (field in VisitField.entered) TrendKind.MEASURED else TrendKind.OLDER
+        if (field.sameForEveryMethod) {
+            val daily = all.sortedBy { it.measuredAtMillis }.groupBy { it.day(zone) }.map { (_, day) -> day.last() }
+            listOf(BodyTrend(field.title, kind, field.unit, null, daily.map { TrendPoint(it.measuredAtMillis, it.value) },
+                joinsMethods = daily.distinctBy { it.method }.size > 1))
+        } else all.map { it.method to TrendPoint(it.measuredAtMillis, it.value) }.series { method, points ->
+            BodyTrend(field.title, kind, field.unit, method, points)
         }
     }
     val calculated = visits(log, zone).flatMap { v -> v.calculated.map { it to v.measurements.maxOf { m -> m.measuredAtMillis } } }
@@ -176,8 +191,7 @@ class VisitForm(private val log: MeasurementLog, private val zone: ZoneId, val e
 
     fun reference(field: VisitField): Reference? {
         val earlier = log.measurements.filter { it.field == field && !it.day(zone).isAfter(date) }.sortedBy { it.measuredAtMillis }
-        // A weight means the same whatever weighed it; body composition does not.
-        val comparable = earlier.lastOrNull { field.metric == BodyMetric.BODY_MASS || it.method == draft.method }
+        val comparable = earlier.lastOrNull { field.sameForEveryMethod || it.method == draft.method }
         return (comparable ?: earlier.lastOrNull())?.let { Reference(it.value, it.day(zone), it.method, comparable != null) }
     }
 

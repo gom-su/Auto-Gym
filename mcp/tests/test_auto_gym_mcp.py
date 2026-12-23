@@ -92,6 +92,7 @@ class McpServerTest(unittest.TestCase):
         self.assertEqual(visit, json.loads(text)["context"]["measurements"])
         tool = next(t for t in self.rpc("tools/list")["result"]["tools"] if t["name"] == "get_training_context")
         self.assertIn("VISCERAL_FAT (RATING", tool["description"])
+        self.assertIn("except BODY_MASS", tool["description"])
 
     def test_creates_a_pending_proposal_in_the_outbox(self):
         error, text = self.tool("create_week_proposal", self.proposal())

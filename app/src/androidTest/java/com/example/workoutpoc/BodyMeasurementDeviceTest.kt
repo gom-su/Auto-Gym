@@ -37,9 +37,9 @@ class BodyMeasurementDeviceTest {
         runBlocking {
             app.measurements.restore()
             before = app.measurements.log.value
-            // Synthetic: a bioimpedance visit a month ago and a DEXA reading in between.
+            // Synthetic: a bioimpedance visit a month ago, after a DEXA reading and a weight from a plain scale.
             app.measurements.replaceAll(MeasurementLog(measurements = listOf(
-                reading("device-weight", 30, VisitField.Weight, 81.2), reading("device-fat", 30, VisitField.Fat, 23.0),
+                reading("device-scale", 50, VisitField.Weight, 84.0, MeasureMethod.SCALE), reading("device-weight", 30, VisitField.Weight, 81.2), reading("device-fat", 30, VisitField.Fat, 23.0),
                 reading("device-muscle", 30, VisitField.Muscle, 36.9), reading("device-dexa", 40, VisitField.Fat, 17.0, MeasureMethod.DEXA))))
         }
         app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
@@ -88,12 +88,14 @@ class BodyMeasurementDeviceTest {
         assertTrue(device.wait(Until.hasObject(By.text("18,1${NBSP}kg")), 3_000))
         typeAndGoOn("8")
 
-        val saved = awaitStored("Whole visit") { it.size == 8 }.takeLast(4)
+        val saved = awaitStored("Whole visit") { it.size == 9 }.takeLast(4)
         assertEquals(listOf(80.6, 22.4, 36.9, 8.0), saved.map { it.value })
         assertEquals(VisitField.entered, saved.map { it.field })
         assertTrue(saved.all { it.method == MeasureMethod.BIA && it.day(zone) == today && it.measuredAtMillis == saved.first().measuredAtMillis })
         assertTrue(device.wait(Until.hasObject(By.text("Medición guardada.")), 5_000))
-        assertNotNull(device.scrollToText("Los métodos distintos van en líneas separadas"))
+        // The weight is one line from the plain scale to today; the fat keeps one per method.
+        assertNotNull(device.scrollToText("−3,4${NBSP}kg desde el ${shortDate(today.minusDays(50), today)}"))
+        assertNotNull(device.scrollToText("El peso va en una sola línea aunque cambie el método. Grasa, músculo"))
         assertNotNull(device.scrollToText("Calculado"))
     }
 
@@ -104,7 +106,7 @@ class BodyMeasurementDeviceTest {
         device.clickText("Guardar medición")
         assertTrue(device.wait(Until.hasObject(By.text("¿Siguen igual?")), 5_000))
         device.clickText("No guardarlos")
-        val visit = awaitStored("Only the weight") { it.size == 5 }.last()
+        val visit = awaitStored("Only the weight") { it.size == 6 }.last()
         assertEquals(VisitField.Weight, visit.field)
 
         val date = fullDate(today)
@@ -129,6 +131,6 @@ class BodyMeasurementDeviceTest {
 
         tapIcon("Eliminar medición del $date")
         device.clickText("Eliminar")
-        assertTrue(awaitStored("Deleted") { it.size == 4 }.none { it.id == visit.id })
+        assertTrue(awaitStored("Deleted") { it.size == 5 }.none { it.id == visit.id })
     }
 }

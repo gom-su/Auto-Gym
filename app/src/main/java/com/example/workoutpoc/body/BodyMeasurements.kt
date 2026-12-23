@@ -31,7 +31,7 @@ import java.io.OutputStream
 
 /**
  * One measurement exactly as taken. Values are never converted between units, and results from different methods
- * are never treated as one series. Optional context helps judge comparability; it is never filled in by default.
+ * are never treated as one series, except weight. Optional context helps judge comparability; it is never filled in by default.
  */
 @Serializable data class BodyMeasurement(
     val id: String, val measuredAtMillis: Long, val metric: BodyMetric, val value: Double, val unit: MeasureUnit,

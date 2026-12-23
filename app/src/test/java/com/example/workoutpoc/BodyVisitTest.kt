@@ -170,6 +170,36 @@ class BodyVisitTest {
         assertEquals(81.2 * 0.23, v[3].calculated.first().value, 1e-9)
     }
 
+    @Test fun `weight is one line per unit whatever weighed it and body composition is not`() {
+        val lb = VisitField(BodyMetric.BODY_MASS, MeasureUnit.LB)
+        val log = MeasurementLog(measurements = listOf(
+            m("s1", LocalDate.of(2026, 8, 1), Weight, 84.0, MeasureMethod.SCALE), m("s2", LocalDate.of(2026, 9, 1), Weight, 83.0, MeasureMethod.SCALE),
+            m("b", november, Weight, 81.2), m("p1", LocalDate.of(2025, 11, 1), lb, 187.5, MeasureMethod.SCALE), m("p2", LocalDate.of(2025, 12, 1), lb, 186.0),
+            m("f1", LocalDate.of(2026, 9, 1), Fat, 19.0, MeasureMethod.DEXA), m("f2", november, Fat, 23.0)))
+        val weight = trends(log, zone).filter { it.title == "Peso" }
+        assertEquals(listOf(listOf(84.0, 83.0, 81.2), listOf(187.5, 186.0)), weight.map { line -> line.points.map { it.value } })
+        assertEquals(listOf(MeasureUnit.KG, MeasureUnit.LB), weight.map { it.unit })
+        assertTrue(weight.all { it.method == null && it.joinsMethods })
+        assertEquals(setOf(MeasureMethod.BIA, MeasureMethod.DEXA), trends(log, zone).filter { it.title == "Grasa" }.map { it.method }.toSet())
+        // One method alone reads the same, without the note about joining them.
+        assertFalse(trends(previous, zone).single { it.title == "Peso" }.joinsMethods)
+    }
+
+    @Test fun `several weights in a day are one point, the latest reading`() {
+        fun weight(id: String, day: LocalDate, hour: Int, value: Double, method: MeasureMethod) =
+            m(id, day, Weight, value, method).copy(measuredAtMillis = day.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli())
+        val log = MeasurementLog(measurements = listOf(
+            weight("evening", november, 21, 82.0, MeasureMethod.SCALE), weight("morning", november, 7, 81.0, MeasureMethod.BIA),
+            weight("noon-1", today, 12, 80.4, MeasureMethod.DEXA), weight("noon-2", today, 12, 80.6, MeasureMethod.SCALE)))
+        val line = trends(log, zone).single { it.title == "Peso" }
+        assertEquals("The latest of the day, or the last stored if the times are equal", listOf(82.0, 80.6), line.points.map { it.value })
+        assertEquals(line.points.map { it.atMillis }, line.points.map { it.atMillis }.distinct().sorted())
+        // The form starts from the same reading, and the others stay in the history.
+        assertEquals(80.6, form(log).reference(Weight)!!.value, 0.0)
+        assertEquals(4, visits(log, zone).sumOf { it.measurements.size })
+        assertFalse("Both points come from the same method", line.joinsMethods)
+    }
+
     @Test fun `calculated trends are labelled and never mix methods or convert units`() {
         val lb = VisitField(BodyMetric.BODY_MASS, MeasureUnit.LB)
         val log = MeasurementLog(measurements = previous.measurements + listOf(

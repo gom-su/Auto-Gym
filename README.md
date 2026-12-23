@@ -131,7 +131,7 @@ Open **Progreso > Adherencia** to see every planned day as completed, partial, n
 
 ### Body weight and composition (ANA-03)
 
-Open **Progreso > Cuerpo** to record a visit in one form: date, weight, body fat %, muscle % and visceral fat, prefilled with the previous values. Fat, muscle and fat-free mass in kg are calculated from them. Visits can be corrected and deleted. These measurements are included in weekly and next-cycle AI generation. Trends are drawn per method and unit; different methods (e.g. bioimpedance and DEXA) stay on separate lines because they are not directly comparable. See [measurements](docs/BODY_MEASUREMENTS.md).
+Open **Progreso > Cuerpo** to record a visit in one form: date, weight, body fat %, muscle % and visceral fat, prefilled with the previous values. Fat, muscle and fat-free mass in kg are calculated from them. Visits can be corrected and deleted. These measurements are included in weekly and next-cycle AI generation. Weight is one trend line whatever method recorded it. Body composition is drawn per method, because different methods (e.g. bioimpedance and DEXA) are not directly comparable. Units are never converted. See [measurements](docs/BODY_MEASUREMENTS.md).
 
 ### In-app agent
 

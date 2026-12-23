@@ -18,7 +18,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.time.ZoneOffset
 
-/** ANA-03: measurements keep date, unit and method; trends never merge different methods or units. */
+/** ANA-03: measurements keep date, unit and method; trends never merge units, nor methods except in the weight. */
 class BodyMeasurementTest {
     @get:Rule val folder = TemporaryFolder()
     private val day = 86_400_000L
@@ -32,7 +32,7 @@ class BodyMeasurementTest {
             m("c", 2, BodyMetric.BODY_FAT, 15.5, MeasureUnit.PERCENT, MeasureMethod.DEXA),
             m("d", 1, BodyMetric.BODY_MASS, 80.0, MeasureUnit.KG, MeasureMethod.SCALE),
             m("e", 2, BodyMetric.BODY_MASS, 176.0, MeasureUnit.LB, MeasureMethod.SCALE),
-            m("f", 4, BodyMetric.BODY_MASS, 79.5, MeasureUnit.KG, MeasureMethod.SCALE)))
+            m("f", 4, BodyMetric.BODY_MASS, 79.5, MeasureUnit.KG, MeasureMethod.BIA)))
         val t = trends(log, ZoneOffset.UTC)
         val fat = t.filter { it.title == "Grasa" }
         assertEquals(2, fat.size)
@@ -40,7 +40,7 @@ class BodyMeasurementTest {
         assertEquals(listOf(20.0, 18.0), bia.points.map { it.value })          // oldest first, BIA only
         assertEquals(listOf(15.5), fat.single { it.method == MeasureMethod.DEXA }.points.map { it.value })
         val mass = t.filter { it.title == "Peso" }
-        // Units are never converted: kg and lb stay separate series with their original values.
+        // Weight is one series whatever weighed it. Units are never converted: kg and lb stay separate, as entered.
         assertEquals(listOf(80.0, 79.5), mass.single { it.unit == MeasureUnit.KG }.points.map { it.value })
         assertEquals(listOf(176.0), mass.single { it.unit == MeasureUnit.LB }.points.map { it.value })
         assertEquals(TrendKind.OLDER, mass.single { it.unit == MeasureUnit.LB }.kind)

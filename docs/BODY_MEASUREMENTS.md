@@ -41,7 +41,7 @@ Measures from older versions (waist, lean mass, muscle mass in kg, other named m
 
 ## Trends without false comparisons
 
-There is one line per **quantity + unit + method**, with its latest value, the change since its first one and a small chart that opens on tap. The time axis is proportional to real dates. Calculated masses have their own group and follow the method of their percentage. When a quantity has more than one method, each line names its own and a note says that they are not comparable. An older measure taken only once appears only in its visit. Each full chart's accessibility description lists its dated values.
+There is one line per **quantity + unit + method**, except weight, which means the same whatever weighed it: it has one line per unit, without a method. If a day has several weights, the line takes the latest reading, or the last one stored if their times are equal; all of them stay in the history. Each line has its latest value, the change since its first one and a small chart that opens on tap. The time axis is proportional to real dates. Calculated masses have their own group and follow the method of their percentage. When any other quantity has more than one method, each line names its own and a note says that they are not comparable. The note also says when the weight line joins several methods. An older measure taken only once appears only in its visit. Each full chart's accessibility description lists its dated values.
 
 ## Storage and compatibility
 
@@ -55,7 +55,7 @@ Measurements live in an independent `measurements-v1.json`, one entry per value.
 
 ## Interchange
 
-Local context includes all recorded measurements, retaining date, metric, value, unit, method and optional conditions, device and notes. Muscle mass (`MUSCLE_MASS`) is separate from lean mass (`LEAN_MASS`), and visceral fat is `VISCERAL_FAT` in `RATING`. The calculated masses are not in the context; the prompt gives their formulas, so the agent treats them as calculations. Both weekly and next-12-week-plan generation receive these measurements. The prompts compare matching metrics, units and methods and do not invent missing data.
+Local context includes all recorded measurements, retaining date, metric, value, unit, method and optional conditions, device and notes. Muscle mass (`MUSCLE_MASS`) is separate from lean mass (`LEAN_MASS`), and visceral fat is `VISCERAL_FAT` in `RATING`. The calculated masses are not in the context; the prompt gives their formulas, so the agent treats them as calculations. Both weekly and next-12-week-plan generation receive these measurements. The prompts compare matching metrics, units and methods (weight across methods too) and do not invent missing data.
 
 Interchange v1 now accepts optional `method`, `label`, `fasted`, `timeOfDay`, `device` and `notes` fields; old contexts without them still decode with null values. Manual copying/exporting retains the explicit measurements checkbox, off by default. In-app generation includes measurements and explains this on its screen.
 
@@ -66,7 +66,7 @@ Run on the branch merged with `main` at `44dd6e3`:
 - Unit tests: 377 app and 7 Wear tests run, 0 failures, 1 skipped (the opt-in private test). `BodyVisitTest` (16 cases) covers parsing, ranges, prefill, review, calculated masses, grouping by visit, corrections and trends. `BodyMeasurementTest`, `BackupTest` and `MeasurementContextTest` cover an older file, a backup with and without visceral fat, an unknown metric, and the export and prompt.
 - MCP: 23 tests pass, including visceral fat returned as exported.
 - `assembleDebug` passes. `lintDebug`: 0 errors, 90 warnings, none in `body/`.
-- `BodyMeasurementDeviceTest` (2 cases) and `HomeDeviceTest` pass. The first case fills a visit with the keyboard alone, checks that Save is above the keyboard, reads the visit from disk and finds the note about separate lines per method (the lines themselves are covered by unit tests). The second one answers the question about unreviewed values, corrects the visit and deletes it.
+- `BodyMeasurementDeviceTest` (2 cases) and `HomeDeviceTest` pass. The first case fills a visit with the keyboard alone, checks that Save is above the keyboard, reads the visit from disk and finds one weight line across two methods and the note about separate lines for the rest. The second one answers the question about unreviewed values, corrects the visit and deletes it.
 - Reviewed by eye with synthetic data: light theme; dark theme with font scale 1.3; a 360 × 640 dp window; landscape; rotation with a draft; the date picker, the implausible-value message, a correction with older measures and the delete confirmation. At font scale 1.3 the calculated masses start under the save button while the keyboard is open, and are reached by scrolling.
 - `ExchangeDeviceTest.documentExportReimportIntoCleanStoreAndPreserveSession` fails after its export and import succeed, when it looks for the JSON field (line 134). Unmodified `main` at `8466b7d` fails at the same line, 2 runs of 2.
 

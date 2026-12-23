@@ -36,7 +36,7 @@ To the Claude API (Anthropic), over HTTPS, only when you tap the button:
 - the local context: saved programs, recorded sessions, the active plan and earlier cycle outlines, the next-week brief, planning answers, and dated body measurements including unit, method and optional measurement conditions;
 - your note for the week and your answers to Claude's questions.
 
-Measurements recorded in **Progreso > Cuerpo** are included in both weekly and next-cycle requests. Muscle mass and lean mass stay distinct, and visceral fat is a scale rating; the prompt compares only matching metrics, units and methods and treats masses as calculations. Nothing is sent in the background. Manual copy/file export still uses the existing measurements checkbox.
+Measurements recorded in **Progreso > Cuerpo** are included in both weekly and next-cycle requests. Muscle mass and lean mass stay distinct, and visceral fat is a scale rating; the prompt compares only matching metrics, units and methods (weight across methods too) and treats masses as calculations. Nothing is sent in the background. Manual copy/file export still uses the existing measurements checkbox.
 
 ## What the app accepts
 

@@ -132,16 +132,20 @@ private val TrendKind.label: String? get() = when (this) {
 @Composable
 private fun TrendCard(trends: List<BodyTrend>) {
     val byTitle = trends.groupBy { it.title }
-    val mixed = byTitle.values.any { series -> series.distinctBy { it.method }.size > 1 }
+    fun split(title: String) = byTitle.getValue(title).mapNotNull { it.method }.distinct().size > 1
     ContentCard {
         trends.groupBy { it.kind }.forEach { (kind, all) ->
             kind.label?.let {
                 HorizontalDivider(Modifier.padding(vertical = Spacing.xs), color = MaterialTheme.colorScheme.outlineVariant)
                 Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            all.forEach { t -> key(t.title, t.unit, t.method) { TrendRow(t, showMethod = byTitle.getValue(t.title).distinctBy { it.method }.size > 1) } }
+            all.forEach { t -> key(t.title, t.unit, t.method) { TrendRow(t, showMethod = split(t.title)) } }
         }
-        if (mixed) SupportingText("Los métodos distintos van en líneas separadas: sus valores no son comparables entre sí.", small = true)
+        val split = byTitle.keys.any(::split)
+        listOfNotNull(
+            "El peso va en una sola línea aunque cambie el método.".takeIf { trends.any { it.joinsMethods } },
+            "Grasa, músculo y demás medidas van en una línea por método: sus valores no son comparables entre sí.".takeIf { split }
+        ).takeIf { it.isNotEmpty() }?.let { SupportingText(it.joinToString(" "), small = true) }
     }
 }
 
@@ -162,7 +166,7 @@ private fun TrendRow(t: BodyTrend, showMethod: Boolean) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(buildAnnotatedString {
                     append(t.title)
-                    if (showMethod) withStyle(MaterialTheme.typography.bodySmall.toSpanStyle().copy(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                    if (showMethod && t.method != null) withStyle(MaterialTheme.typography.bodySmall.toSpanStyle().copy(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
                         append("  ${t.method.label}")
                     }
                 }, style = MaterialTheme.typography.bodyLarge)

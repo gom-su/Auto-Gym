@@ -47,6 +47,10 @@ class MeasurementContextTest {
         }
         val weekly = java.io.File("src/main/assets/prompts/week-proposal.txt").readText()
         assertTrue(weekly.contains("VISCERAL_FAT en RATING"))
+        // All of them exempt weight from comparing by method, as the app's own trends do.
+        val nextCycle = java.io.File("src/main/assets/prompts/next-cycle.txt").readText()
+        listOf(prompt, weekly).forEach { assertTrue(it.contains("salvo el peso (BODY_MASS)")) }
+        assertTrue(nextCycle.contains("salvo el peso, de métodos distintos"))
     }
 
     @Test fun `older context without methods or previous plans still decodes`() {
