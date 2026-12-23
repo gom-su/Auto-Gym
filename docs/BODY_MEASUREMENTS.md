@@ -63,12 +63,12 @@ Interchange v1 now accepts optional `method`, `label`, `fasted`, `timeOfDay`, `d
 
 Run on the branch merged with `main` at `44dd6e3`:
 
-- Unit tests: 377 app and 7 Wear tests run, 0 failures, 1 skipped (the opt-in private test). `BodyVisitTest` (16 cases) covers parsing, ranges, prefill, review, calculated masses, grouping by visit, corrections and trends. `BodyMeasurementTest`, `BackupTest` and `MeasurementContextTest` cover an older file, a backup with and without visceral fat, an unknown metric, and the export and prompt.
+- Unit tests: 379 app and 7 Wear tests run, 0 failures, 1 skipped (the opt-in private test). `BodyVisitTest` (18 cases) covers parsing, ranges, prefill, review, calculated masses, grouping by visit, corrections and trends, with weight on one line across methods and one point per day. `BodyMeasurementTest`, `BackupTest` and `MeasurementContextTest` cover an older file, a backup with and without visceral fat, an unknown metric, and the export and prompt.
 - MCP: 23 tests pass, including visceral fat returned as exported.
 - `assembleDebug` passes. `lintDebug`: 0 errors, 90 warnings, none in `body/`.
 - `BodyMeasurementDeviceTest` (2 cases) and `HomeDeviceTest` pass. The first case fills a visit with the keyboard alone, checks that Save is above the keyboard, reads the visit from disk and finds one weight line across two methods and the note about separate lines for the rest. The second one answers the question about unreviewed values, corrects the visit and deletes it.
-- Reviewed by eye with synthetic data: light theme; dark theme with font scale 1.3; a 360 × 640 dp window; landscape; rotation with a draft; the date picker, the implausible-value message, a correction with older measures and the delete confirmation. At font scale 1.3 the calculated masses start under the save button while the keyboard is open, and are reached by scrolling.
-- `ExchangeDeviceTest.documentExportReimportIntoCleanStoreAndPreserveSession` fails after its export and import succeed, when it looks for the JSON field (line 134). Unmodified `main` at `8466b7d` fails at the same line, 2 runs of 2.
+- Reviewed by eye with synthetic data: light theme; dark theme with font scale 1.3; trends with mixed methods; a 360 × 640 dp window; landscape; rotation with a draft; the date picker, the implausible-value message, a correction with older measures and the delete confirmation. At font scale 1.3 the calculated masses start under the save button while the keyboard is open, and are reached by scrolling.
+- `ExchangeDeviceTest.documentExportReimportIntoCleanStoreAndPreserveSession` fails with and without this change, after its export and import succeed: the test looks for the JSON field without scrolling back up to it. It is fixed separately.
 
 Not checked: a physical device, TalkBack, and restoring a new backup in an actual older build (the refusal is tested with an unknown metric).
 
