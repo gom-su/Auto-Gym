@@ -3,8 +3,8 @@ package com.example.workoutpoc.agent
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.workoutpoc.exchange.ExchangeCodec
 import com.example.workoutpoc.exchange.ExchangeType
+import com.example.workoutpoc.exchange.WeekProposal
 import com.example.workoutpoc.exchange.localExchange
 import com.example.workoutpoc.exchange.toSessionResult
 import com.example.workoutpoc.home.HomePlanner
@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
 data class GenerateUiState(
@@ -128,18 +127,16 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
         if (app.proposals.decisionFor(importId) != null) throw AgentException("Solo se regenera una propuesta pendiente.")
         val previous = app.exchanges.archive.value.packages.find { it.importId == importId && it.proposal != null }
             ?: throw AgentException("La propuesta ya no está guardada.")
-        val reference = compact.encodeToString(previous.proposal)
-        val note = "Feedback del usuario: ${feedback.trim()}\n\nVersión anterior, a corregir (no la copies si el feedback pide cambios):\n$reference"
-        startGeneration(note, supersedes = importId, regenerates = null)
+        startGeneration(feedback, supersedes = importId, regenerates = null, previous = previous.proposal)
     }
 
-    private suspend fun startGeneration(note: String, supersedes: String?, regenerates: Pair<String, String>?) {
+    private suspend fun startGeneration(note: String, supersedes: String?, regenerates: Pair<String, String>?, previous: WeekProposal? = null) {
         discard()
         replacing = supersedes
         mutableUi.value = mutableUi.value.copy(savedWeek = null, savedImportId = null, savedDigest = null, savedPlan = null, questions = null)
         val key = app.apiKey.key() ?: throw AgentException("Guarda primero tu llave API de Claude.")
         // Building and encoding the whole history is kept off the main thread.
-        val (data, defaultJson) = withContext(Dispatchers.Default) { app.localExchange(ExchangeType.TrainingContext).let { it to compact.encodeToString(it) } }
+        val (data, defaultJson) = withContext(Dispatchers.Default) { app.localExchange(ExchangeType.TrainingContext).let { it to WeekPrompts.compact.encodeToString(it) } }
         val context = data.context!!
         app.weekAnnotations.restore()
         val annotations = app.weekAnnotations.annotations.value
@@ -153,7 +150,7 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
                 val program = context.programs.find { it.id == regenerates.first }
                 PlanOutlines.regenerationBrief(outline, program, context.history.sessions, regenerates.second, weekProgress(program, states, annotations))
             }
-        val contextJson = if (regenerates == null) defaultJson else compact.encodeToString(context.copy(nextWeeks = listOf(brief)))
+        val contextJson = if (regenerates == null) defaultJson else WeekPrompts.compact.encodeToString(context.copy(nextWeeks = listOf(brief)))
         val newCycle = regenerates == null && HomePlanner.summary(context.programs, context.outlines, states, annotations).cycleComplete
         if (!newCycle && brief.status == BriefStatus.CYCLE_COMPLETE)
             throw AgentException("Termina de registrar los días de la última semana antes de generar el nuevo plan.")
@@ -164,18 +161,17 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
         val prompt = withContext(Dispatchers.IO) { app.assets.open(if (newCycle) PLAN_PROMPT_ASSET else PROMPT_ASSET).use { it.readBytes().decodeToString() } }
         val opened = chats.open(key, if (newCycle) PlanPrompts.system(prompt) else WeekPrompts.system(prompt))
         chat = opened; week = brief.weekNumber
-        val userNote = note.trim().take(MAX_NOTE).ifBlank { null }
         if (newCycle) {
             val archived = app.exchanges.archive.value.packages.mapNotNull { it.outline }
             val started = PlanGeneration(opened, data.context!!, archived, cycleComplete = newCycle)
             planGeneration = started
-            show(started.start(contextJson, LocalDate.now().toString(), userNote))
+            show(started.start(contextJson, LocalDate.now().toString(), note))
         } else {
             // Regenerating is asking to replace the saved week, so finding it in the program is expected. Approving still asks.
             val started = WeekGeneration(opened, brief, taken, { p -> app.proposals.check(p).blocking
                 .filterNot { it.code == "WEEK_EXISTS" && p.week.id == regenerates?.second }.map { it.message } }, replaces = regenerates?.second)
             generation = started
-            show(started.start(contextJson, LocalDate.now().toString(), userNote))
+            show(started.start(contextJson, LocalDate.now().toString(), note, previous))
         }
     }
 
@@ -183,7 +179,7 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
     fun answer(answers: List<String>) = operation(generating = true) {
         val questions = mutableUi.value.questions ?: return@operation
         if (answers.size != questions.size || answers.any { it.isBlank() }) throw AgentException("Responde todas las preguntas.")
-        val paired = questions.zip(answers.map { it.trim().take(MAX_NOTE) })
+        val paired = questions.zip(answers.map { WeekPrompts.note(it).orEmpty() })
         show(planGeneration?.answer(paired) ?: generation?.answer(paired)
             ?: throw AgentException("La generación ya no está activa. Vuelve a generar."))
     }
@@ -295,9 +291,6 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
     private companion object {
         const val PROMPT_ASSET = "prompts/week-proposal.txt"
         const val PLAN_PROMPT_ASSET = "prompts/next-cycle.txt"
-        const val MAX_NOTE = 2000
         const val CANCELLED = "Generación cancelada."
-        /** The same content as an export, without the indentation: about half the tokens. */
-        val compact = Json(ExchangeCodec.json) { prettyPrint = false }
     }
 }

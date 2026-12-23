@@ -15,14 +15,14 @@ You need an active plan (**Agente › Planes de periodización**). Only the init
 
 1. Open **Generar siguiente semana** from **Agente**, or from **Hoy** when no saved week has days left: each one has a record or was marked not performed ([closing a week](ADHERENCE.md#closing-a-week)).
 2. **Semana a generar** shows what the app computed: the week number, its block, whether it is a deload, the reference week, its attempts when it was [repeated](REPEAT_WEEK.md), and its days without records. The button is available only when that week can be planned; if the week is already in the program or the cycle is complete, the card says so.
-3. Optionally write a note for that week (pain, sleep, schedule, your average body weight). It is sent as written.
+3. Optionally write a note for that week (pain, sleep, schedule, your average body weight). It is sent as written, up to 2,000 characters.
 4. Tap **Generar semana N**. It usually takes one to three minutes; keep the app open. **Cancelar** stops it and saves nothing.
 5. If Claude needs something decisive, each question shows exactly three predefined radio-button choices (the recommended one first), plus a fourth radio choice, **Otra**, which opens a free-text field. Nothing is selected by default, and a blank custom answer cannot be submitted. **Enviar respuestas** continues the same request. It can ask at most twice.
-6. When the proposal arrives, the card says how the week differs from the last one, and **Revisar semana** opens [its review](PROPOSAL_REVIEW.md#the-review-screen). Approving it adds the week to the program, as with any imported proposal. **Regenerar con feedback**, in the review, asks for another version without leaving it.
+6. When the proposal arrives, the card says how the week differs from the last one, and **Revisar semana** opens [its review](PROPOSAL_REVIEW.md#the-review-screen). Approving it adds the week to the program, as with any imported proposal. **Regenerar con feedback**, in the review, asks for another version without leaving it: Claude receives the feedback, up to 2,000 characters, and the complete version it corrects.
 
 ## Generate a saved week again
 
-**Regenerar esta semana con feedback** (Propuestas de semana), or **Regenerar Semana N con lo que repetiste** on Hoy, asks Claude for a week that is already saved. It uses that week's own brief, so it also works when the week has not been started. The proposal must keep the saved week's ID. Approving it replaces the week and deletes its sessions, marks and repeats, from every attempt; the approval asks first.
+**Regenerar con feedback** in the review of an approved week, or **Regenerar Semana N con lo que repetiste** on Hoy, asks Claude for a week that is already saved. It uses that week's own brief, so it also works when the week has not been started. The proposal must keep the saved week's ID. Approving it replaces the week and deletes its sessions, marks and repeats, from every attempt; the approval asks first.
 
 ## Finish a cycle and generate the next plan
 

@@ -80,7 +80,7 @@ fun GenerateScreen(
             if (ui.generating) item { SupportingText("Consultando a Claude con tus respuestas. Deja la app abierta.") }
         } else if (brief?.status == BriefStatus.READY || (newCycle && ui.cycleReady)) {
             item {
-                OutlinedTextField(note, { if (it.length <= 2000) note = it }, Modifier.fillMaxWidth(), enabled = !ui.busy, minLines = 2,
+                OutlinedTextField(note, { if (it.length <= WeekPrompts.MAX_NOTE) note = it }, Modifier.fillMaxWidth(), enabled = !ui.busy, minLines = 2,
                     label = { Text(if (newCycle) "Objetivos o cambios para el nuevo ciclo (opcional)" else "Nota para esta semana (opcional)") },
                     supportingText = { Text("Molestias, sueño o cambios de horario. Las mediciones de Progreso → Cuerpo ya se incluyen.") })
             }

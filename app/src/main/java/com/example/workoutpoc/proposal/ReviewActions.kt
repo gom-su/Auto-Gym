@@ -16,12 +16,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.workoutpoc.agent.WeekPrompts
 import com.example.workoutpoc.ui.MaxContentWidth
 import com.example.workoutpoc.ui.SupportingText
 import com.example.workoutpoc.ui.theme.Spacing
-
-/** Longest feedback sent to the agent, the same limit as the generation note. */
-internal const val MAX_FEEDBACK = 2000
 
 /** The surface pinned under the review: whatever can be done now, always in reach. */
 @Composable
@@ -86,7 +84,7 @@ internal fun FeedbackBar(text: TextFieldValue, onText: (TextFieldValue) -> Unit,
             return@ActionBar
         }
         LaunchedEffect(Unit) { focus.requestFocus() }
-        OutlinedTextField(text, { if (it.text.length <= MAX_FEEDBACK) onText(it) }, Modifier.fillMaxWidth().focusRequester(focus), enabled = enabled,
+        OutlinedTextField(text, { if (it.text.length <= WeekPrompts.MAX_NOTE) onText(it) }, Modifier.fillMaxWidth().focusRequester(focus), enabled = enabled,
             minLines = 2, maxLines = 4, label = { Text("¿Qué quieres que cambie?") },
             placeholder = { Text("Por ejemplo: menos carga en peso muerto, me molesta la espalda.") },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
