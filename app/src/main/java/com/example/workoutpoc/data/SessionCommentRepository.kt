@@ -31,6 +31,23 @@ class SessionCommentRepository(private val store: DataStore<SessionCommentLog>) 
         removed
     }
 
+    /** Removes the link to a session that is being deleted; its comments stay in force. Returns their IDs. */
+    suspend fun unlinkSession(sessionId: String): Set<String> = mutex.withLock {
+        val current = store.data.first()
+        val ids = current.comments.filter { it.sessionId == sessionId }.map { it.id }.toSet()
+        relinkLocked(current, ids, null)
+        ids
+    }
+
+    /** Undoes [unlinkSession] when the session could not be deleted. */
+    suspend fun linkSession(commentIds: Set<String>, sessionId: String) = mutex.withLock {
+        relinkLocked(store.data.first(), commentIds, sessionId)
+    }
+
+    private suspend fun relinkLocked(log: SessionCommentLog, ids: Set<String>, sessionId: String?) {
+        if (ids.isNotEmpty()) replaceAllLocked(log.copy(comments = log.comments.map { if (it.id in ids) it.copy(sessionId = sessionId) else it }))
+    }
+
     /** Marks a comment as no longer in force. Resolving a resolved comment changes nothing. */
     suspend fun resolve(id: String, atMillis: Long) = mutex.withLock {
         mutable.value = store.updateData { l ->

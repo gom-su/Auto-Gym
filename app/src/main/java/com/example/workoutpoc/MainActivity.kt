@@ -227,7 +227,8 @@ class MainActivity : ComponentActivity() {
                         val historyUi by historyModel.ui.collectAsStateWithLifecycle()
                         com.example.workoutpoc.history.HistoryScreen(historyUi, nav::back, historyModel::refresh,
                             { historyModel.prepareCsv { name -> historyDestination.launch(name) } },
-                            historyModel::saveEdit)
+                            historyModel::saveEdit, historyModel::askDelete, historyModel::cancelDelete,
+                            { historyModel.confirmDelete(exchangeModel::sessionDeleted) }, historyModel::clearMessage)
                     }
                     ProgressSection.Adherencia -> {
                         val adherenceUi by adherenceModel.ui.collectAsStateWithLifecycle()
