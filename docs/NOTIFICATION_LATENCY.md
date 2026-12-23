@@ -11,6 +11,8 @@ Reported device: Samsung Galaxy S23 FE / One UI, 1–3 seconds between a button 
 
 The persistence guarantee is preserved: DataStore completes its write before publishing state. No debounce, delayed task, optimistic unsaved value, exact alarm or extra service was introduced.
 
+Later change: the notification moved to a new quiet channel, its running clock is drawn by SystemUI instead of being posted every second, and a second tap on a step button within 800 ms is ignored. None of these delays a tap ([LOCK_SCREEN.md](LOCK_SCREEN.md)).
+
 ## Measurements
 
 `NotificationLatencyTest` injects real touch events into SystemUI and checks actual displayed weight, repetitions and RIR text. Its measurement loop disables UIAutomator's implicit idle wait, which would otherwise hide latency behind a long synchronization delay. It checks 12 changes and fails if any takes 1 second or more. The seven-set device journey remains a separate regression test.
