@@ -20,9 +20,11 @@ import java.io.OutputStream
     LEAN_MASS("Masa magra", listOf(MeasureUnit.KG, MeasureUnit.LB)),
     MUSCLE_MASS("Masa muscular", listOf(MeasureUnit.KG, MeasureUnit.LB, MeasureUnit.PERCENT)),
     WAIST("Cintura", listOf(MeasureUnit.CM, MeasureUnit.IN)),
+    /** The rating a home scale shows (about 1 to 59), not an area or a mass; it has no physical unit. */
+    VISCERAL_FAT("Grasa visceral", listOf(MeasureUnit.RATING)),
     OTHER("Otra medida", MeasureUnit.entries)
 }
-@Serializable enum class MeasureUnit(val label: String) { KG("kg"), LB("lb"), PERCENT("%"), CM("cm"), IN("in") }
+@Serializable enum class MeasureUnit(val label: String) { KG("kg"), LB("lb"), PERCENT("%"), CM("cm"), IN("in"), RATING("nivel") }
 @Serializable enum class MeasureMethod(val label: String) {
     SCALE("Báscula"), BIA("Bioimpedancia"), DEXA("DEXA"), CALIPER("Plicómetro"), TAPE("Cinta métrica"), OTHER("Otro")
 }
@@ -86,39 +88,22 @@ class MeasurementRepository(private val store: DataStore<MeasurementLog>) {
     private suspend fun replaceAllLocked(log: MeasurementLog) { MeasurementCodec.validate(log); mutable.value = store.updateData { log } }
     internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex,
         { it.copy(measurements = store.data.first()) }, { replaceAllLocked(it.measurements) })
-    /** Adds one measurement; re-adding the same ID with the same content is a no-op, different content is rejected. */
-    suspend fun add(m: BodyMeasurement) = mutex.withLock {
-        MeasurementCodec.validate(m)
+    /**
+     * Applies a whole visit in one write, so it is stored completely or not at all. A measurement whose ID is already
+     * stored replaces that one in place; the others are added. Repeating the same change leaves the store as it is.
+     */
+    suspend fun save(change: VisitChange) = mutex.withLock {
+        change.save.forEach(MeasurementCodec::validate)
         mutable.value = store.updateData { log ->
-            val existing = log.measurements.find { it.id == m.id }
-            when {
-                existing == m -> log
-                existing != null -> throw MeasurementException("Ya existe una medición con ese identificador.")
-                else -> log.copy(measurements = log.measurements + m)
-            }
+            val saved = change.save.associateBy { it.id }
+            val stored = log.measurements.map { it.id }.toSet()
+            log.copy(measurements = log.measurements.filterNot { it.id in change.remove }.map { saved[it.id] ?: it } +
+                change.save.filterNot { it.id in stored })
         }
     }
-    suspend fun remove(id: String) = mutex.withLock {
-        mutable.value = store.updateData { log -> log.copy(measurements = log.measurements.filterNot { it.id == id }) }
-    }
 }
 
-/** A trend series: one metric (and label for OTHER), one unit, one method. Only these are plotted as a line. */
-data class MeasurementSeries(val metric: BodyMetric, val label: String?, val unit: MeasureUnit, val method: MeasureMethod,
-                             val points: List<BodyMeasurement>)
-
-/** Trends for one metric. [methods] > 1 means results exist from different methods and must not be read as one trend. */
-data class MetricTrends(val metric: BodyMetric, val label: String?, val series: List<MeasurementSeries>) {
-    val methods get() = series.map { it.method }.distinct()
-    val units get() = series.map { it.unit }.distinct()
-    val mixedMethods get() = methods.size > 1
-    val mixedUnits get() = units.size > 1
+/** What one save does to the store: measurements to add or correct (by ID) and IDs to delete. */
+data class VisitChange(val save: List<BodyMeasurement> = emptyList(), val remove: Set<String> = emptySet()) {
+    val isEmpty get() = save.isEmpty() && remove.isEmpty()
 }
-
-/** Groups measurements into comparable series (metric + label + unit + method), oldest first within each series. */
-fun trends(log: MeasurementLog): List<MetricTrends> =
-    log.measurements.groupBy { it.metric to it.label }.map { (key, list) ->
-        MetricTrends(key.first, key.second, list.groupBy { it.unit to it.method }.map { (k, items) ->
-            MeasurementSeries(key.first, key.second, k.first, k.second, items.sortedBy { it.measuredAtMillis })
-        }.sortedByDescending { s -> s.points.size })
-    }.sortedBy { it.metric.ordinal }

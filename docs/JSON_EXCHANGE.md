@@ -12,7 +12,7 @@ Root: required `schemaVersion: 1`, `type`, stable `importId`, and ISO-8601 `crea
 | --- | --- |
 | TrainingContext | `programs` (ENT-01 TrainingProgram array), nullable `phase`, `history` (TrainingResults), `rules` and `goals` (text arrays), optional `measurements` (defaults to empty), optional `outlines` (active plans), `previousOutlines` (inactive/replaced cycle structures) and `nextWeeks` (the app's next-week brief per plan); all optional collections default to empty, so older contexts still decode |
 | PlanOutline | multi-week plan structure; see [multi-week plans](PLAN_OUTLINE.md) |
-| Measurement | `id`, `measuredAt`, `metric`, finite nonnegative `value`, explicit `unit`; optional nullable `method`, `label`, `fasted`, `timeOfDay`, `device`, `notes` (metric/unit labels and measurement provenance are preserved without conversion) |
+| Measurement | `id`, `measuredAt`, `metric`, finite nonnegative `value`, explicit `unit`; optional nullable `method`, `label`, `fasted`, `timeOfDay`, `device`, `notes` (metric/unit labels and measurement provenance are preserved without conversion). The app writes `BODY_MASS` (`KG`), `BODY_FAT` and `MUSCLE_MASS` (`PERCENT`) and `VISCERAL_FAT` (`RATING`, a home scale's unitless level); older records may use other metrics and units. Calculated masses are never included |
 | WeekProposal | `id`, positive integer `version`, `programId`, `blockId`, `source`, `week` (ENT-01 WeekPlan), `differences` and `reasons` (text arrays) |
 | TrainingResults | `sessions` array; optional nullable legacy `demo` |
 | SessionResult | `id`, nullable `sessionPlanId`, `status`, nullable `startedAt`/`endedAt`/`notes`, `sets`, `cardio`; optional nullable `programId` identifies the originating cycle |

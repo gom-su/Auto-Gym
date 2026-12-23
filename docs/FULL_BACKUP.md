@@ -44,7 +44,7 @@ This is an illustrative envelope, not an importable fixture. All envelope fields
 | `planOutlines` | `plan-outlines-v1.json` | Active, inactive and replaced periodization plans |
 | `exchanges` | `exchanges-v1.json` | Archived interchange packages |
 | `proposals` | `proposals-v1.json` | Rules, approvals/rejections, explanations, expectations and manual outcomes |
-| `measurements` | `measurements-v1.json` | Values, units, methods and optional measurement context |
+| `measurements` | `measurements-v1.json` | Values, units, methods and optional measurement context. A backup with visceral fat needs an app version that knows it ([compatibility](BODY_MEASUREMENTS.md#storage-and-compatibility)) |
 | `exercises` | `exercises-v1.json` | Stable exercise IDs, names, aliases, equipment and setup |
 | `planningAnswers` | `planning-answers-v1.json` | Answers and explicit unavailable responses |
 | `weekAnnotations` | `week-annotations-v1.json` | Deloads, days not performed and weekly goals |

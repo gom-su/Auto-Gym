@@ -40,7 +40,9 @@ object WeekPrompts {
 
     val MEASUREMENTS = """
         ## Mediciones corporales del contexto
-        - context.measurements contiene mediciones fechadas con metric, value, unit y method; puede incluir label, fasted, timeOfDay, device y notes.
+        - context.measurements contiene mediciones fechadas con metric, value, unit y method; puede incluir label, fasted, timeOfDay, device y notes. Las del mismo día y método son una sola visita.
+        - Cada visita puede traer BODY_MASS (peso, KG), BODY_FAT (grasa, PERCENT del peso), MUSCLE_MASS (músculo, PERCENT del peso) y VISCERAL_FAT (grasa visceral, RATING). RATING es el nivel sin unidad que muestra una báscula doméstica, aproximadamente de 1 a 59: no es un porcentaje, un área ni una masa, y solo se compara con lecturas del mismo método y dispositivo. Los registros antiguos pueden traer otras métricas o unidades.
+        - Las masas en kg no vienen en el contexto porque son un cálculo: masa grasa = peso × BODY_FAT / 100 y masa muscular = peso × MUSCLE_MASS / 100. Si las usas, calcúlalas con valores del mismo día y dilo como cálculo, no como medición. Un MUSCLE_MASS en KG sí es una lectura del aparato.
         - Usa su historial al planificar, junto con el rendimiento y los objetivos. Compara solo la misma métrica, unidad y método; considera dispositivo y condiciones. Una lectura aislada no demuestra una tendencia.
         - MUSCLE_MASS (masa muscular) y LEAN_MASS (masa magra) son medidas diferentes. No las sustituyas entre sí ni inventes mediciones ausentes. Si falta el método, no asumas comparabilidad.
         - No prescribas dieta, calorías ni medicación. Si falta información decisiva, pregunta antes de proponer.

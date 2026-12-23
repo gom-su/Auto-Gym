@@ -65,7 +65,8 @@ class BackupTest {
                 ChartMetric.TOP_LOAD, ExpectedDirection.INCREASE, 14, time.wallMillis, Outcome.INCONCLUSIVE, "Juicio ficticio"))),
             measurements = MeasurementLog(measurements = listOf(
                 com.example.workoutpoc.body.BodyMeasurement("mass", time.wallMillis, BodyMetric.BODY_MASS, 75.2, MeasureUnit.KG, MeasureMethod.SCALE, fasted = true),
-                com.example.workoutpoc.body.BodyMeasurement("fat", time.wallMillis, BodyMetric.BODY_FAT, 20.1, MeasureUnit.PERCENT, MeasureMethod.BIA, device = "Equipo ficticio"))),
+                com.example.workoutpoc.body.BodyMeasurement("fat", time.wallMillis, BodyMetric.BODY_FAT, 20.1, MeasureUnit.PERCENT, MeasureMethod.BIA, device = "Equipo ficticio"),
+                com.example.workoutpoc.body.BodyMeasurement("visceral", time.wallMillis, BodyMetric.VISCERAL_FAT, 8.0, MeasureUnit.RATING, MeasureMethod.BIA))),
             exercises = ExerciseCatalog(exercises = listOf(CatalogExercise("squat", "Sentadilla", equipment = Equipment.BARBELL,
                 loadBasis = LoadBasis.TOTAL, setup = "Configuración ficticia", aliases = listOf("Squat", "Sentadilla anterior")))),
             planningAnswers = PlanningAnswers(answers = listOf(PlanningAnswer("goal", "Fuerza", false, time.wallMillis), PlanningAnswer("phase", null, true, time.wallMillis))),
@@ -177,6 +178,25 @@ class BackupTest {
         rejected { BackupCodec.decodeBytes(byteArrayOf(0xc3.toByte(), 0x28)) }
         rejected { BackupCodec.encode(BackupData(settings = AppSettings(schemaVersion = 2)), date, app) }
         assertTrue(rejected { BackupCodec.decode(bad[5]) }.message!!.contains("Actualiza"))
+    }
+
+    /** What an app from before visceral fat does with a newer backup, and this one with a later metric: all or nothing. */
+    @Test fun `an unknown body metric refuses the whole backup and a backup without it stays readable`() = runTest {
+        fun metrics(text: String, rename: (String) -> String) = change(text, true) { root ->
+            val stores = root.getValue("stores").jsonObject
+            val log = stores.getValue("measurements").jsonObject
+            val renamed = log.getValue("measurements").jsonArray.map { m ->
+                JsonObject(m.jsonObject + ("metric" to JsonPrimitive(rename(m.jsonObject.getValue("metric").jsonPrimitive.content))))
+            }
+            root["stores"] = JsonObject(stores + ("measurements" to JsonObject(log + ("measurements" to JsonArray(renamed)))))
+        }
+        val encoded = BackupCodec.encode(rich(), date, app)
+        val message = rejected { BackupCodec.decode(metrics(encoded) { if (it == "VISCERAL_FAT") "LATER_METRIC" else it }) }.message!!
+        assertTrue(message, message.contains("las mediciones corporales") && message.contains("No se reemplazó nada"))
+        val before = rich().let { r -> r.copy(measurements = r.measurements.copy(measurements = r.measurements.measurements.dropLast(1))) }
+        val old = BackupCodec.encode(before, date, app)
+        assertFalse("Nothing new is written unless it is used", old.contains("VISCERAL_FAT") || old.contains("RATING"))
+        assertEquals(before, BackupCodec.decode(old).data)
     }
 
     @Test fun `checksum ignores object order and whitespace but detects changed data`() = runTest {

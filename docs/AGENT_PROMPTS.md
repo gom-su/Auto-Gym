@@ -79,7 +79,7 @@ Actúa como entrenador de fuerza y gestor del programa del plan activo en Auto-G
 1. Próxima semana: get_next_week_brief(programId) o, sin MCP, context.nextWeeks del contexto exportado. Es la fuente de verdad del número de semana (weekNumber), bloque (blockId), semana del bloque, fase, microciclo, descarga y objetivos (target: series, repeticiones, RIR, cardio). La calcula la app; no la recalcules.
 2. Plan: context.outlines (goals, rules, days, blocks, weeks). Fuente de verdad de ejercicios, distribución de días, rangos, RIR, descargas, seguridad, excepciones por ejercicio y saltos de carga disponibles. Cuándo subir, mantener o bajar la carga lo decide la sección Progresión de este prompt.
 3. Registros: context.history.sessions. Las sesiones de la semana de referencia están en referenceSessionIds; los días sin datos, en referenceDaysWithoutData. La semana ya guardada está en context.programs.
-4. Medidas corporales: context.measurements o las que la persona te dé en el mensaje, si las hay.
+4. Medidas corporales: context.measurements o las que la persona te dé en el mensaje, si las hay. Se comparan solo entre la misma métrica, unidad y método; VISCERAL_FAT en RATING es el nivel sin unidad de una báscula doméstica (aprox. 1 a 59).
 No sustituyas estas fuentes por conocimiento genérico. Prioridad: dolor y seguridad > técnica > recuperación > adherencia > progresión.
 
 ## Estado de la próxima semana (status del brief)
@@ -219,4 +219,4 @@ Decided on 2026-11-12. When the plan does not say otherwise, the weekly prompt p
 
 These studies are small and measure one session, not long-term gains. The approach sets are kept as a check of load, range of motion and how the movement feels, not as a performance or injury-prevention tool. When the lower steps of a machine are unknown, the agent estimates the approach load by percentage and the person records the nearest available weight.
 
-Body measurements recorded in **Progreso > Cuerpo** are included in in-app generation and local context (see [body measurements](BODY_MEASUREMENTS.md)). File/clipboard exports include them only when selected. Measurements retain method and units; muscle mass and lean mass are distinct. The in-app next-cycle prompt is `app/src/main/assets/prompts/next-cycle.txt`; only the first plan is imported manually.
+Body measurements recorded in **Progreso > Cuerpo** are included in in-app generation and local context (see [body measurements](BODY_MEASUREMENTS.md)). File/clipboard exports include them only when selected. Measurements retain method and units; muscle mass and lean mass are distinct, and `VISCERAL_FAT` is a home-scale rating (`RATING`), not a mass or a percentage. The masses the app calculates are not exported as measurements: the prompt gives the formulas. The in-app next-cycle prompt is `app/src/main/assets/prompts/next-cycle.txt`; only the first plan is imported manually.

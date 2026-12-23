@@ -236,7 +236,7 @@ class MainActivity : ComponentActivity() {
                     ProgressSection.Cuerpo -> {
                         val log by bodyModel.log.collectAsStateWithLifecycle()
                         val bodyUi by bodyModel.ui.collectAsStateWithLifecycle()
-                        com.example.workoutpoc.body.BodyScreen(log, bodyUi, nav::back, bodyModel::refresh, bodyModel::add, bodyModel::remove)
+                        com.example.workoutpoc.body.BodyScreen(log, bodyUi, nav::back, bodyModel::refresh, bodyModel::save, bodyModel::clearMessage)
                     }
                 }
             }

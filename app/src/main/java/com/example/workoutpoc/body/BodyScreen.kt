@@ -1,32 +1,39 @@
 package com.example.workoutpoc.body
 
-import com.example.workoutpoc.ui.*
-import com.example.workoutpoc.ui.theme.AppTheme
-import com.example.workoutpoc.ui.theme.Spacing
-import com.example.workoutpoc.ui.theme.tabular
-import androidx.compose.ui.Alignment
 import android.app.Application
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.ui.*
+import com.example.workoutpoc.ui.theme.Spacing
+import com.example.workoutpoc.ui.theme.tabular
 import com.example.workoutpoc.workoutApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.UUID
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 data class BodyUiState(val ready: Boolean = false, val busy: Boolean = false, val message: String? = null)
 
@@ -37,8 +44,14 @@ class BodyViewModel(application: Application) : AndroidViewModel(application) {
     val ui = mutableUi.asStateFlow()
     init { refresh() }
     fun refresh() = op { repo.restore(); mutableUi.value = mutableUi.value.copy(ready = true) }
-    fun add(m: BodyMeasurement) = op { repo.add(m); mutableUi.value = mutableUi.value.copy(message = "Medición guardada en este dispositivo.") }
-    fun remove(id: String) = op { repo.remove(id); mutableUi.value = mutableUi.value.copy(message = "Medición eliminada.") }
+    /** The last message was about something else once a form opens. */
+    fun clearMessage() { mutableUi.value = mutableUi.value.copy(message = null) }
+    /** Stores a visit or its correction. [onSaved] runs only once it is on the device. */
+    fun save(change: VisitChange, onSaved: () -> Unit) = op {
+        repo.save(change)
+        mutableUi.value = mutableUi.value.copy(message = if (change.save.isEmpty() && !change.isEmpty) "Medición eliminada." else "Medición guardada.")
+        onSaved()
+    }
     private fun op(block: suspend () -> Unit) {
         if (ui.value.busy) return
         mutableUi.value = mutableUi.value.copy(busy = true, message = null)
@@ -52,135 +65,204 @@ class BodyViewModel(application: Application) : AndroidViewModel(application) {
     }
 }
 
-private fun Double.fmt() = if (this == Math.floor(this)) toLong().toString() else "%.1f".format(this)
-private val dayFormat get() = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).apply { isLenient = false }
+/** [BodyScreen]'s open form when it is not correcting a stored visit. */
+private const val NEW_VISIT = "new visit"
 
+/** Body composition: one form per visit, a trend per comparable series, and the visits themselves, newest first. */
 @Composable
 fun BodyScreen(log: MeasurementLog, ui: BodyUiState, onBack: () -> Unit, onRetry: () -> Unit,
-               onAdd: (BodyMeasurement) -> Unit, onRemove: (String) -> Unit) {
-    val groups = remember(log) { trends(log) }
-    AppScreen("Peso y composición corporal", "Volver a Programas", onBack, backEnabled = !ui.busy, busy = ui.busy, message = ui.message) {
-        item { SupportingText("Estas mediciones se incluyen al generar semanas y nuevos planes de 12 semanas con tu agente de IA. Registra el método para comparar datos equivalentes.") }
+               onSave: (VisitChange, () -> Unit) -> Unit, onOpenForm: () -> Unit = {}) {
+    val zone = remember { ZoneId.systemDefault() }
+    val visits = remember(log) { visits(log, zone) }
+    // An older measure taken only once is no trend; it stays in its visit.
+    val trends = remember(log) { trends(log, zone).filter { it.kind != TrendKind.OLDER || it.points.size > 1 } }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    val listState = rememberViewListState(null)
+    val editing = visits.find { it.id == open }
+    // Until the store has been read a visit being corrected is not known yet: the list shows its progress meanwhile.
+    if (ui.ready && (open == NEW_VISIT || editing != null)) {
+        VisitFormScreen(log, zone, editing, ui, onClose = { open = null }) { change -> onSave(change) { open = null } }
+        return
+    }
+    AppScreen("Peso y composición corporal", "Volver a Programas", onBack, backEnabled = !ui.busy, busy = ui.busy, message = ui.message, listState = listState) {
         if (!ui.ready && !ui.busy) item { RetryAction("Reintentar mediciones", onRetry, enabled = !ui.busy) }
-        item { ContentCard { MeasurementForm(enabled = ui.ready && !ui.busy, onAdd) } }
-        item { SectionHeader("Tendencias") }
-        if (groups.isEmpty()) item { EmptyState("Aún no hay mediciones.", icon = AppIcons.Scale) }
-        groups.forEach { g ->
-            item { Text(g.label ?: g.metric.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = Spacing.xs)) }
-            if (g.mixedMethods || g.mixedUnits) item {
-                Banner(buildString {
-                    if (g.mixedMethods) append("Hay mediciones con métodos distintos (${g.methods.joinToString { it.label }}). No son directamente comparables: cada método se muestra como una serie separada. ")
-                    if (g.mixedUnits) append("También hay unidades distintas (${g.units.joinToString { it.label }}); no se convierten.")
-                }.trim(), tone = Tone.Warning)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                PrimaryAction("Nueva medición", { onOpenForm(); open = NEW_VISIT }, enabled = ui.ready, icon = AppIcons.Add)
+                SupportingText("Tu agente de IA recibe estas mediciones al generar semanas y planes.", small = true)
             }
-            g.series.forEach { s ->
-                item { SeriesCard(s, onRemove, !ui.busy) }
-            }
+        }
+        if (ui.ready && visits.isEmpty()) item {
+            EmptyState("Aún no hay mediciones. Anota peso, grasa, músculo y grasa visceral de una vez; las masas en kg se calculan solas.", icon = AppIcons.Scale)
+        }
+        if (trends.isNotEmpty()) {
+            item { SectionHeader("Tendencias") }
+            item { TrendCard(trends) }
+        }
+        if (visits.isNotEmpty()) item { SectionHeader("Historial") }
+        items(visits, key = { it.id }) { v ->
+            VisitCard(v, enabled = !ui.busy, onEdit = { onOpenForm(); open = v.id }, onRemove = { removing = v.id })
         }
     }
-
-}
-
-@Composable
-private fun SeriesCard(s: MeasurementSeries, onRemove: (String) -> Unit, enabled: Boolean) {
-    val first = s.points.first(); val last = s.points.last()
-    var removing by remember { mutableStateOf<BodyMeasurement?>(null) }
-    ContentCard {
-        Text("${s.method.label} · ${s.unit.label} · ${s.points.size} mediciones", style = MaterialTheme.typography.titleSmall)
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Text("${last.value.fmt()} ${s.unit.label}", style = MaterialTheme.typography.headlineMedium.tabular())
-            if (s.points.size > 1) {
-                val delta = last.value - first.value
-                Text((if (delta > 0) "+" else "") + delta.fmt() + " ${s.unit.label}", style = MaterialTheme.typography.titleSmall.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
-            }
-        }
-        Text("Última: ${last.value.fmt()} ${s.unit.label} (${dayFormat.format(Date(last.measuredAtMillis))})" +
-            if (s.points.size > 1) " · cambio desde la primera: ${(last.value - first.value).let { (if (it > 0) "+" else "") + it.fmt() }} ${s.unit.label}" else "",
-            style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (s.points.size > 1) TrendChart(s)
-        HorizontalDivider(Modifier.padding(vertical = Spacing.xs), color = MaterialTheme.colorScheme.outlineVariant)
-        s.points.asReversed().forEach { m ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${dayFormat.format(Date(m.measuredAtMillis))} · ${m.value.fmt()} ${m.unit.label}" +
-                    listOfNotNull(m.fasted?.let { if (it) "en ayunas" else "sin ayuno" }, m.timeOfDay, m.device, m.notes).joinToString("") { " · $it" },
-                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall.tabular())
-                IconButton(onClick = { removing = m }, enabled = enabled) {
-                    Icon(AppIcons.Delete, contentDescription = "Eliminar medición del ${dayFormat.format(Date(m.measuredAtMillis))}",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-    removing?.let { m ->
+    visits.find { it.id == removing }?.let { v ->
         AlertDialog(onDismissRequest = { removing = null }, icon = { Icon(AppIcons.Delete, contentDescription = null) },
-            title = { Text("¿Eliminar medición?") },
-            text = { Text("${dayFormat.format(Date(m.measuredAtMillis))} · ${m.value.fmt()} ${m.unit.label} (${s.method.label}). No se puede deshacer.") },
-            confirmButton = { TextButton(onClick = { removing = null; onRemove(m.id) },
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Eliminar") } },
+            title = { Text("¿Eliminar la medición del ${fullDate(v.date)}?") },
+            text = { Text("${if (v.measurements.size == 1) "Se borra" else "Se borran"} ${v.measurements.map { it.inWords() }.inWords()}. No se puede deshacer.") },
+            confirmButton = { QuietAction("Eliminar", {
+                removing = null
+                onSave(VisitChange(remove = v.measurements.map { it.id }.toSet())) { }
+            }, destructive = true) },
             dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancelar") } })
     }
 }
 
-@Composable
-private fun TrendChart(s: MeasurementSeries) {
-    val values = s.points.map { it.value }
-    val min = values.min(); val max = values.max()
-    val line = MaterialTheme.colorScheme.primary; val axis = MaterialTheme.colorScheme.outline
-    val grid = MaterialTheme.colorScheme.outlineVariant; val surface = MaterialTheme.colorScheme.surfaceContainerLow
-    val start = s.points.first().measuredAtMillis; val span = (s.points.last().measuredAtMillis - start).coerceAtLeast(1)
-    val description = "${s.method.label}: " + s.points.joinToString("; ") { "${dayFormat.format(Date(it.measuredAtMillis))} ${it.value.fmt()} ${s.unit.label}" }
-    // X is proportional to time, so irregular measurement intervals are not shown as evenly spaced.
-    Canvas(Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = description }) {
-        val pad = 10.dp.toPx(); val w = size.width - 2 * pad; val h = size.height - 2 * pad
-        fun x(t: Long) = pad + (t - start).toFloat() / span * w
-        fun y(v: Double) = pad + h - (if (max == min) 0.5f else ((v - min) / (max - min)).toFloat()) * h
-        val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
-        listOf(0f, 0.5f).forEach { f -> drawLine(grid, Offset(pad, pad + h * f), Offset(pad + w, pad + h * f), 1.dp.toPx(), pathEffect = dash) }
-        drawLine(axis, Offset(pad, pad + h), Offset(pad + w, pad + h), 1.dp.toPx())
-        s.points.zipWithNext { a, b -> drawLine(line, Offset(x(a.measuredAtMillis), y(a.value)), Offset(x(b.measuredAtMillis), y(b.value)), 3.dp.toPx(),
-            cap = androidx.compose.ui.graphics.StrokeCap.Round) }
-        s.points.forEach { val c = Offset(x(it.measuredAtMillis), y(it.value)); drawCircle(surface, 6.dp.toPx(), c); drawCircle(line, 4.dp.toPx(), c) }
-    }
-    Text("mín. ${min.fmt()} · máx. ${max.fmt()} ${s.unit.label}", style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+/** "peso 81,2 kg", for a sentence. */
+internal fun VisitField.inWords(value: Double) = "${title.lowercase()} ${measureText(value, unit)}"
+private fun BodyMeasurement.inWords() = field.inWords(value)
+internal fun List<String>.inWords() = if (size < 2) joinToString("") else dropLast(1).joinToString(", ") + " y " + last()
+
+private val TrendKind.label: String? get() = when (this) {
+    TrendKind.MEASURED -> null
+    TrendKind.CALCULATED -> "Calculado con el peso y los porcentajes de cada día"
+    TrendKind.OLDER -> "Otras medidas"
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** One line per series, so everything is compared at a glance; a line opens its full chart. */
 @Composable
-private fun MeasurementForm(enabled: Boolean, onAdd: (BodyMeasurement) -> Unit) {
-    // Saveable: lazy-list items drop plain remembered state when scrolled off screen, which would wipe the form.
-    var metric by rememberSaveable { mutableStateOf(BodyMetric.BODY_MASS) }
-    var unit by rememberSaveable(metric) { mutableStateOf(metric.units.first()) }
-    var method by rememberSaveable { mutableStateOf<MeasureMethod?>(null) }
-    var value by rememberSaveable { mutableStateOf("") }
-    var date by rememberSaveable { mutableStateOf(dayFormat.format(Date())) }
-    var label by rememberSaveable { mutableStateOf("") }
-    var fasted by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    var notes by rememberSaveable { mutableStateOf("") }
-    val parsedValue = value.trim().replace(',', '.').toDoubleOrNull()
-    val parsedDate = runCatching { dayFormat.parse(date.trim())?.time }.getOrNull()
-    val valid = parsedValue != null && parsedDate != null && method != null && (metric != BodyMetric.OTHER || label.isNotBlank())
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        Text("Nueva medición", style = MaterialTheme.typography.titleLarge)
-        ChipGroup("Medida") { BodyMetric.entries.forEach { m -> ChoiceChip(metric == m, { metric = m }, { Text(m.label) }) } }
-        if (metric == BodyMetric.OTHER) OutlinedTextField(label, { if (it.length <= 100) label = it }, label = { Text("Nombre de la medida") }, singleLine = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.Top) {
-            OutlinedTextField(value, { value = it }, label = { Text("Valor") }, singleLine = true, isError = value.isNotBlank() && parsedValue == null,
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
-                modifier = Modifier.weight(1f))
-            OutlinedTextField(date, { date = it }, label = { Text("Fecha (AAAA-MM-DD)") }, singleLine = true, isError = parsedDate == null,
-                modifier = Modifier.weight(1.4f))
+private fun TrendCard(trends: List<BodyTrend>) {
+    val byTitle = trends.groupBy { it.title }
+    val mixed = byTitle.values.any { series -> series.distinctBy { it.method }.size > 1 }
+    ContentCard {
+        trends.groupBy { it.kind }.forEach { (kind, all) ->
+            kind.label?.let {
+                HorizontalDivider(Modifier.padding(vertical = Spacing.xs), color = MaterialTheme.colorScheme.outlineVariant)
+                Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            all.forEach { t -> key(t.title, t.unit, t.method) { TrendRow(t, showMethod = byTitle.getValue(t.title).distinctBy { it.method }.size > 1) } }
         }
-        SegmentedChoice("Unidad", metric.units, unit, { it.label }, { unit = it })
-        ChipGroup("Método (obligatorio: no se compara entre métodos)") { MeasureMethod.entries.forEach { m -> ChoiceChip(method == m, { method = m }, { Text(m.label) }) } }
-        SegmentedChoice("Ayuno (opcional)", listOf(null, true, false), fasted,
-            { when (it) { null -> "sin indicar"; true -> "en ayunas"; false -> "sin ayuno" } }, { fasted = it })
-        OutlinedTextField(notes, { if (it.length <= 1000) notes = it }, label = { Text("Notas (opcional)") }, modifier = Modifier.fillMaxWidth())
-        if (method == null) SupportingText("Elige un método para poder guardar.", small = true)
-        Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled && valid, onClick = {
-            onAdd(BodyMeasurement(UUID.randomUUID().toString(), parsedDate!!, metric, parsedValue!!, unit, method!!,
-                label.trim().ifBlank { null }?.takeIf { metric == BodyMetric.OTHER }, fasted, null, null, notes.trim().ifBlank { null }))
-            value = ""; notes = ""
-        }) { Text("Guardar medición") }
+        if (mixed) SupportingText("Los métodos distintos van en líneas separadas: sus valores no son comparables entre sí.", small = true)
+    }
+}
+
+@Composable
+private fun TrendRow(t: BodyTrend, showMethod: Boolean) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val decimals = if (t.kind == TrendKind.CALCULATED) 1 else 2
+    val first = t.points.first(); val last = t.points.last()
+    val chart = t.points.size > 1
+    val zone = remember { ZoneId.systemDefault() }
+    fun day(point: TrendPoint): LocalDate = Instant.ofEpochMilli(point.atMillis).atZone(zone).toLocalDate()
+    val change = if (chart) "${changeText(last.value - first.value, t.unit, decimals)} desde el ${shortDate(day(first), day(last))}"
+        else "Solo el ${shortDate(day(last), LocalDate.now())}"
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+            .then(if (chart) Modifier.clickable(onClickLabel = if (expanded) "Ocultar gráfica" else "Ver gráfica") { expanded = !expanded } else Modifier)
+            .heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(buildAnnotatedString {
+                    append(t.title)
+                    if (showMethod) withStyle(MaterialTheme.typography.bodySmall.toSpanStyle().copy(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                        append("  ${t.method.label}")
+                    }
+                }, style = MaterialTheme.typography.bodyLarge)
+                SupportingText(change, small = true)
+            }
+            if (chart && !expanded) TrendLine(t.points, Modifier.width(56.dp).height(28.dp), full = false)
+            Text(measureText(last.value, t.unit, decimals), style = MaterialTheme.typography.titleMedium.tabular(), textAlign = TextAlign.End,
+                modifier = Modifier.widthIn(min = 68.dp))
+        }
+        AnimatedVisibility(expanded && chart) {
+            Column(Modifier.padding(bottom = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                TrendLine(t.points, Modifier.fillMaxWidth().height(120.dp).semantics {
+                    contentDescription = "${t.title}: " + t.points.joinToString("; ") { "${fullDate(day(it))} ${measureText(it.value, t.unit, decimals)}" }
+                }, full = true)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    SupportingText(fullDate(day(first)), small = true)
+                    SupportingText(fullDate(day(last)), small = true)
+                }
+                SupportingText("Mínimo ${measureText(t.points.minOf { it.value }, t.unit, decimals)} · máximo ${measureText(t.points.maxOf { it.value }, t.unit, decimals)}", small = true)
+            }
+        }
+    }
+}
+
+/** The points joined by a line; [full] adds the grid and a mark per point. X is proportional to time, so uneven intervals look uneven. */
+@Composable
+private fun TrendLine(points: List<TrendPoint>, modifier: Modifier, full: Boolean) {
+    val min = points.minOf { it.value }; val max = points.maxOf { it.value }
+    val line = MaterialTheme.colorScheme.primary; val axis = MaterialTheme.colorScheme.outline
+    val grid = MaterialTheme.colorScheme.outlineVariant; val surface = MaterialTheme.colorScheme.surfaceContainerLow
+    val start = points.first().atMillis; val span = (points.last().atMillis - start).coerceAtLeast(1)
+    Canvas(modifier) {
+        val pad = (if (full) 10.dp else 3.dp).toPx(); val w = size.width - 2 * pad; val h = size.height - 2 * pad
+        fun at(p: TrendPoint) = Offset(pad + (p.atMillis - start).toFloat() / span * w,
+            pad + h - (if (max == min) 0.5f else ((p.value - min) / (max - min)).toFloat()) * h)
+        if (full) {
+            val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+            listOf(0f, 0.5f).forEach { f -> drawLine(grid, Offset(pad, pad + h * f), Offset(pad + w, pad + h * f), 1.dp.toPx(), pathEffect = dash) }
+            drawLine(axis, Offset(pad, pad + h), Offset(pad + w, pad + h), 1.dp.toPx())
+        }
+        points.zipWithNext { a, b -> drawLine(line, at(a), at(b), (if (full) 3.dp else 2.dp).toPx(), cap = StrokeCap.Round) }
+        if (full) points.forEach { drawCircle(surface, 6.dp.toPx(), at(it)); drawCircle(line, 4.dp.toPx(), at(it)) }
+        else drawCircle(line, 3.dp.toPx(), at(points.last()))
+    }
+}
+
+/** The three masses in columns, under a [title] that says they were not measured. "—" where an input is missing. */
+@Composable
+internal fun CalculatedMasses(title: String, masses: Map<CalculatedMass, Double>, unit: MeasureUnit) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            CalculatedMass.entries.forEach { mass ->
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
+                    Text(masses[mass]?.let { measureText(it, unit, 1) } ?: "—", style = MaterialTheme.typography.titleMedium.tabular())
+                    SupportingText(if (mass == CalculatedMass.FAT_FREE) "Libre de grasa" else mass.label, small = true)
+                }
+            }
+        }
+    }
+}
+
+/** What was measured one day, always in the same four columns so visits can be compared down the list. */
+@Composable
+private fun VisitCard(v: BodyVisit, enabled: Boolean, onEdit: () -> Unit, onRemove: () -> Unit) {
+    val date = fullDate(v.date)
+    ContentCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(date, style = MaterialTheme.typography.titleMedium)
+                SupportingText(listOfNotNull(
+                    v.methods.singleOrNull()?.label ?: v.measurements.groupBy { it.method }.entries.joinToString(" · ") { (method, all) ->
+                        "${method.label}: ${all.map { it.field.title.lowercase() }.inWords()}" },
+                    v.measurements.mapNotNull { it.fasted }.distinct().singleOrNull()?.let { if (it) "en ayunas" else "sin ayuno" }
+                ).joinToString(" · "), small = true)
+            }
+            IconButton(onClick = onEdit, enabled = enabled) {
+                Icon(AppIcons.Edit, contentDescription = "Corregir medición del $date", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onRemove, enabled = enabled) {
+                Icon(AppIcons.Delete, contentDescription = "Eliminar medición del $date", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (VisitField.entered.any { v[it] != null }) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            VisitField.entered.forEach { field ->
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
+                    val value = v[field]?.value
+                    Text(if (value == null) "—" else if (field.unit == MeasureUnit.RATING) numberText(value) else measureText(value, field.unit),
+                        style = MaterialTheme.typography.titleMedium.tabular())
+                    Text(if (field == VisitField.Visceral) "Visceral" else field.title, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        v.measurements.filterNot { it.field in VisitField.entered }.forEach { LabeledValue(it.field.title, measureText(it.value, it.unit)) }
+        if (v.calculated.isNotEmpty()) {
+            HorizontalDivider(Modifier.padding(vertical = 2.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            CalculatedMasses("Calculado", v.calculated.associate { it.mass to it.value }, v.calculated.first().unit)
+        }
+        v.measurements.flatMap { listOfNotNull(it.timeOfDay, it.device, it.notes?.let { n -> "Nota: $n" }) }.distinct()
+            .takeIf { it.isNotEmpty() }?.let { SupportingText(it.joinToString(" · "), small = true) }
     }
 }
