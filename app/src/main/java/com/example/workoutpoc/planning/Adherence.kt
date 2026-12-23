@@ -7,6 +7,7 @@ import com.example.workoutpoc.domain.WorkoutState
 import com.example.workoutpoc.domain.inProgress
 import com.example.workoutpoc.domain.plannedCardioComplete
 import com.example.workoutpoc.domain.measuredDurationMillis
+import com.example.workoutpoc.domain.sessionMissingCardio
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -27,8 +28,14 @@ data class DayAdherence(
     /** The day prescribes cardio, and it was not done (below the 95% threshold) in any session. */
     val cardioPending: Boolean = false,
     /** The day prescribes cardio at all. */
-    val cardioPlanned: Boolean = false
+    val cardioPlanned: Boolean = false,
+    /** Its pending cardio can be recorded without the timer: a cardio-only day, or a trained day that only lacks it. */
+    val cardioRecordable: Boolean = false,
+    /** When the session that cardio would complete started; null when it gets a session of its own. */
+    val cardioSessionStart: Long? = null
 ) {
+    /** Nothing recorded and not declared as not performed: the week still waits for this day. */
+    val waiting: Boolean get() = status == DayStatus.NO_RECORD
     /** Label for a day that is not fully completed, saying which part is done and which is not. */
     val partialLabel: String get() = partialText(prescribedSets > 0, inProgress, strengthDone, cardioPlanned, cardioPending)
     /** [partialLabel] in two words at most, for the week strip on Hoy. */
@@ -62,7 +69,16 @@ fun partialText(hasStrength: Boolean, inProgress: Boolean, strengthDone: Boolean
 data class WeekAdherence(val program: TrainingProgram, val week: WeekPlan, val days: List<DayAdherence>,
                          val measuredSessions: Int = 0, val averageSessionMillis: Long? = null) {
     fun count(status: DayStatus) = days.count { it.status == status }
+    /**
+     * Nothing is left to wait for: every day has a record or was declared not performed, and no session is running. The
+     * program moves on to the next week. Hoy and the next-week brief both read it here, so they never disagree.
+     */
+    val settled: Boolean get() = days.isNotEmpty() && days.none { it.waiting || it.inProgress }
 }
+
+/** IDs of the [settled][WeekAdherence.settled] weeks of [program], as [PlanOutlines.brief] takes them. */
+fun settledWeeks(program: TrainingProgram?, sessions: List<WorkoutState>, annotations: WeekAnnotations): Set<String> =
+    adherence(listOfNotNull(program), sessions, annotations).filter { it.settled }.map { it.week.id }.toSet()
 
 /**
  * Computes adherence for every saved week. A day is COMPLETED when a finished session completed every prescribed
@@ -105,10 +121,14 @@ fun adherence(programs: List<TrainingProgram>, sessions: List<WorkoutState>, ann
             val strengthDone = prescribed > 0 && list.any { s -> s.phase == Phase.Completed && !s.endedEarly && completed(s) == prescribed }
             val cardioPlanned = day.cardio != null
             val cardioDone = cardioDoneIn(list)
+            val cardioPending = cardioPlanned && !cardioDone
+            val missingCardio = if (cardioPending && !inProgress) sessionMissingCardio(list) else null
             DayAdherence(day, status, prescribed, done, omitted, (prescribed - done - omitted).coerceAtLeast(0),
                 best?.records?.count { best.plan[it.index].extra && it.status == SetStatus.COMPLETED } ?: 0,
                 list.sumOf { s -> s.cardio.sumOf { it.durationSeconds ?: 0 } } / 60, list.size, inProgress,
-                strengthDone = strengthDone, cardioPlanned = cardioPlanned, cardioPending = cardioPlanned && !cardioDone)
+                strengthDone = strengthDone, cardioPlanned = cardioPlanned, cardioPending = cardioPending,
+                cardioRecordable = cardioPending && !inProgress && (day.exercises.isEmpty() || missingCardio != null),
+                cardioSessionStart = missingCardio?.startedAtMillis)
         }, durations.size, durations.takeIf { it.isNotEmpty() }?.let { it.sum() / it.size })
     } }
 }

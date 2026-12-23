@@ -18,7 +18,7 @@ The AI proposes, the deterministic rules validate, the user approves. That appli
    1. Export the context (**Intercambio JSON > Preparar contexto local**). Besides programs and history, it now contains `outlines` and `nextWeeks`: for each active plan, the week to plan and its targets.
    2. The agent follows the [weekly prompt](AGENT_PROMPTS.md#2-semana-a-semana). It reads `get_next_week_brief` (or `nextWeeks` without MCP) and proposes exactly that week.
    3. Review and approve it in **Propuestas de semana**. Approving week 1 creates the program. Approving a block's first week creates that block.
-4. During the last week, **Hoy** and **Agente** warn that a new plan is needed. The brief stops at `CYCLE_COMPLETE` once the final week has real records; no week 13 is accepted. After all final-week days have records or explicit not-performed marks and no session is running, use **Generar nuevo plan de 12 semanas**. The agent evaluates history and body measurements, asks questions when needed and saves a new `PlanOutline` for explicit review/activation. A new program ID preserves the old cycle. See [in-app agent](IN_APP_AGENT.md).
+4. During the last week, **Hoy** and **Agente** warn that a new plan is needed. The brief stops at `CYCLE_COMPLETE` once the final week has real records or was closed; no week 13 is accepted. After all final-week days have records or explicit not-performed marks and no session is running, use **Generar nuevo plan de 12 semanas**. The agent evaluates history and body measurements, asks questions when needed and saves a new `PlanOutline` for explicit review/activation. A new program ID preserves the old cycle. See [in-app agent](IN_APP_AGENT.md).
 
 ## Week numbering and the next-week brief
 
@@ -30,8 +30,8 @@ Week N of the plan is the N-th week of the program: blocks in order, weeks in or
 | --- | --- |
 | `referenceWeekNumber` | Highest week with real records. A session counts only if it is completed or partial and has a completed or partial set or cardio entry. Declared "not performed" or empty sessions do not count. `null` when nothing was recorded. |
 | `referenceSessionIds`, `referenceDaysWithoutData` | The recorded sessions of that week (IDs in the context history), and its days without records. |
-| `weekNumber` | `referenceWeekNumber + 1` (1 when nothing was recorded). |
-| `status` | `READY`: plan `weekNumber` now. `ALREADY_PLANNED`: that week is already in the program; record it first. `CYCLE_COMPLETE`: the last week has records; no new week. |
+| `weekNumber` | The week after the last one that is over: a week with real records, or a [settled](ADHERENCE.md#closing-a-week) one, which the user may have closed without training. It is 1 when there is none. So it can be more than `referenceWeekNumber + 1`, and `referenceWeekNumber` can be `null` past week 1; `message` then says which weeks had no records. |
+| `status` | `READY`: plan `weekNumber` now. `ALREADY_PLANNED`: that week is already in the program; record it or close it first. `CYCLE_COMPLETE`: the last week has records or was closed; no new week. |
 | `blockId`, `blockName`, `weekInBlock`, `weeksInBlock`, `target` | The plan entry for `weekNumber`: block, position in block, phase, microcycle, deload, targets, cardio. |
 | `message` | The same in one Spanish sentence, shown in the app. |
 

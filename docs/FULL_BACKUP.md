@@ -6,6 +6,8 @@ A full backup transfers local training data between Auto-Gym installations. It i
 
 After a workout ends or its reviewed records are archived, Auto-Gym exports the complete backup in the background. It writes and reads back the new JSON before replacing the previous `auto-gym-respaldo-automatico.json`. On Android 10 and later, the file is in **Downloads → Auto-Gym**. If Android interrupts the replacement after publishing the new file, the verified JSON may still have its temporary name in the same folder.
 
+Deleting a session does not rewrite this file: it keeps the deleted session until the next workout ends, which leaves one way back from a mistake. Restoring it, like restoring any backup that includes the session, brings the session back ([deleting a session](SESSION_DELETION.md)).
+
 On Android 8 and 9 the file is under `Android/data/com.example.workoutpoc/files/Download/Auto-Gym/`. A manual export to Downloads survives uninstallation on those versions. Both forms can be opened using **Ajustes → Respaldo completo → Restaurar respaldo**.
 
 ## User flow

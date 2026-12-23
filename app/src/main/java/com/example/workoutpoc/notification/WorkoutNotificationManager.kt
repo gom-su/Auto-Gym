@@ -20,20 +20,43 @@ import com.example.workoutpoc.data.activePlan
 import com.example.workoutpoc.domain.*
 import com.example.workoutpoc.presentation.*
 import com.example.workoutpoc.timer.clockSnapshot
+import com.example.workoutpoc.wearprotocol.PanelTimer
+import com.example.workoutpoc.wearprotocol.TimerKind
 import com.example.workoutpoc.workoutApp
+import kotlin.math.abs
 
-/** One stable ID. Text clocks share the app's rounding, including negative rest and ascending wait. */
+/**
+ * One stable ID. Text clocks share the app's rounding, including negative rest and ascending wait.
+ * The same notification is the lock-screen control: its buttons are broadcasts, which Android runs without unlocking,
+ * while the ones that open the editor are activities and ask for the PIN first (docs/LOCK_SCREEN.md).
+ */
 class WorkoutNotificationManager(private val context: Context) {
-    companion object { const val ID = 7; const val CHANNEL = "workout_interactive" }
-    private var publishedState: WorkoutState? = null
-    private var publishedTimer: SurfaceTimer? = null
-    private var publishedCatalog: Any? = null
-    init {
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Entrenamiento interactivo", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Controles de series, descanso y espera por máquina"
-            })
+    companion object {
+        const val ID = 7
+        const val CHANNEL = "workout_controls"
+        /** IMPORTANCE_LOW, which phones hide on the lock screen by default. An app cannot raise an existing channel. */
+        const val SILENT_CHANNEL = "workout_interactive"
     }
+    /** Everything the notification shows except the running clock, which SystemUI draws from [publishedClock] by itself. */
+    private data class Published(val state: WorkoutState, val catalog: Any, val onLockScreen: Boolean,
+                                 val timer: Pair<TimerKind, Boolean>?, val needsOk: Boolean)
+    private var published: Published? = null
+    private var publishedClock: Long? = null
+    init {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        // Someone who had turned the old channel off keeps the new one off.
+        val importance = if (manager.getNotificationChannel(SILENT_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE)
+            NotificationManager.IMPORTANCE_NONE else NotificationManager.IMPORTANCE_DEFAULT
+        // Default importance without sound or vibration: silent, but not a "silent notification" for the lock screen.
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Entrenamiento interactivo", importance).apply {
+            description = "Controles de series, descanso, pausa y espera por máquina. No suena ni vibra."
+            setSound(null, null)
+            enableVibration(false)
+        })
+        manager.deleteNotificationChannel(SILENT_CHANNEL)
+    }
+
+    private val onLockScreen: Boolean get() = context.workoutApp.settings.settings.value.lockScreenControls
 
     private fun openEditor(s: WorkoutState, lastRecord: Boolean = false): PendingIntent {
         val record = s.records.lastOrNull().takeIf { lastRecord && s.source != null }
@@ -65,8 +88,8 @@ class WorkoutNotificationManager(private val context: Context) {
 
     fun build(s: WorkoutState): Notification {
         val now = clockSnapshot(context)
-        val timer = s.surfaceTimer(now)
-        val waiting = timer?.waiting == true
+        val timer = s.panelTimer(now)
+        val waiting = timer?.kind == TimerKind.WAIT
         val paused = s.paused != null
         val current = s.activePlan().getOrNull(s.index)
         val title = when {
@@ -81,12 +104,12 @@ class WorkoutNotificationManager(private val context: Context) {
         val builder = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_workout)
             .setContentTitle(title).setContentText("Abre para ver el entrenamiento").setContentIntent(openEditor(s))
             .setOnlyAlertOnce(true).setOngoing(s.phase.inProgress).setSilent(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setVisibility(if (onLockScreen) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_SECRET)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS).setShowWhen(false)
         if (!s.phase.inProgress) return builder.build()
 
-        val compact = RemoteViews(context.packageName, R.layout.notification_compact)
+        val compact = compactView(s, now)
         val expanded = RemoteViews(context.packageName, R.layout.notification_expanded)
         fun visible(id: Int, show: Boolean) = expanded.setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
         fun bind(id: Int, text: String, event: WorkoutEvent, enabled: Boolean = true) {
@@ -95,35 +118,10 @@ class WorkoutNotificationManager(private val context: Context) {
             expanded.setOnClickPendingIntent(id, action(s, event))
         }
         expanded.setTextViewText(R.id.title, title)
-        compact.setTextViewText(R.id.compact_title, if (s.phase == Phase.ActiveSet && !waiting && !paused)
-            "$title\n${loadLabel(s.values.weightTenths, current?.unit ?: WeightUnit.KG)} · ${s.values.reps} reps" else title)
-        compact.setViewVisibility(R.id.compact_countdown, if (timer == null) View.GONE else View.VISIBLE)
-        compact.setTextViewText(R.id.compact_countdown, timer?.text.orEmpty())
-        visible(R.id.countdown, timer != null)
-        expanded.setTextViewText(R.id.countdown, timer?.text.orEmpty())
-        compact.setOnClickPendingIntent(R.id.compact_edit, openEditor(s, lastRecord = s.phase == Phase.Resting))
+        expanded.showClock(R.id.countdown, timer, now)
 
-        val balance = s.restSignedBalance(now) ?: s.rest?.signedRemainingMillis(now)
-        val expired = s.source != null && balance != null && balance <= 0
-        val primary = when {
-            paused -> WorkoutEvent.ResumeSession
-            waiting -> WorkoutEvent.EndMachineWait
-            s.phase == Phase.ActiveCardio -> WorkoutEvent.PauseSession
-            s.phase == Phase.Resting -> if (expired) WorkoutEvent.ConfirmRest else WorkoutEvent.SkipRest
-            else -> WorkoutEvent.CompleteSet
-        }
+        val expired = s.restNeedsOk(now)
         val hint = s.completionHint()
-        val primaryText = when {
-            paused -> "Reanudar"
-            waiting -> "Terminar espera"
-            s.phase == Phase.ActiveCardio -> "Pausar"
-            s.phase == Phase.Resting -> if (expired) "OK" else "Saltar"
-            else -> hint ?: "Completar"
-        }
-        compact.setTextViewText(R.id.compact_complete, primaryText)
-        compact.setBoolean(R.id.compact_complete, "setEnabled", primary != WorkoutEvent.CompleteSet || hint == null)
-        compact.setOnClickPendingIntent(R.id.compact_complete, action(s, primary))
-
         val notice = s.seriesNotice(context.workoutApp.catalog.catalog.value.exercises)
         visible(R.id.rest_next, notice != null)
         notice?.let {
@@ -155,14 +153,18 @@ class WorkoutNotificationManager(private val context: Context) {
         if (s.phase == Phase.Resting && !paused) {
             bind(R.id.reduce_rest, "−15 s", WorkoutEvent.ReduceRestTime)
             bind(R.id.add_rest, if (s.source == null) "+10 s" else "+15 s", WorkoutEvent.AddRestTime)
-            bind(R.id.skip_rest, if (expired) "OK" else "Saltar descanso", primary)
+            bind(R.id.skip_rest, if (expired) "OK" else "Saltar descanso",
+                if (expired) WorkoutEvent.ConfirmRest else WorkoutEvent.SkipRest)
         } else {
             bind(R.id.add_rest, if (paused) "Reanudar" else "Pausar", if (paused) WorkoutEvent.ResumeSession else WorkoutEvent.PauseSession)
             visible(R.id.skip_rest, s.phase == Phase.ActiveCardio && !waiting)
             bind(R.id.skip_rest, "Terminar cardio", WorkoutEvent.FinishCardio)
         }
         visible(R.id.wait_status, s.openMachineWait?.pending != null && !waiting)
-        visible(R.id.machine_wait, s.source != null && !paused)
+        visible(R.id.session_controls, s.source != null && !paused)
+        // During cardio the pause is already next to Terminar cardio.
+        visible(R.id.session_pause, s.phase != Phase.ActiveCardio || waiting)
+        bind(R.id.session_pause, "Pausar", WorkoutEvent.PauseSession)
         val waitEvent = when { waiting -> WorkoutEvent.EndMachineWait; s.openMachineWait != null -> WorkoutEvent.CancelPendingWait; else -> WorkoutEvent.StartMachineWait }
         bind(R.id.machine_wait, when (waitEvent) {
             WorkoutEvent.EndMachineWait -> "Terminar espera"; WorkoutEvent.CancelPendingWait -> "Cancelar espera pendiente"; else -> "Iniciar espera"
@@ -174,15 +176,62 @@ class WorkoutNotificationManager(private val context: Context) {
             .setCustomContentView(compact).setCustomBigContentView(expanded).build()
     }
 
+    private fun compactView(s: WorkoutState, now: ClockSnapshot): RemoteViews {
+        val view = RemoteViews(context.packageName, R.layout.notification_compact)
+        val controls = s.compactControls(now)
+        fun visible(id: Int, show: Boolean) = view.setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
+        visible(R.id.compact_step, !controls.chooseRir)
+        visible(R.id.compact_rir, controls.chooseRir)
+        view.setTextViewText(R.id.compact_title, controls.title)
+        visible(R.id.compact_detail, controls.detail != null)
+        view.setTextViewText(R.id.compact_detail, controls.detail.orEmpty())
+        view.showClock(R.id.compact_countdown, s.panelTimer(now), now)
+        view.setTextViewText(R.id.compact_complete, controls.primaryText)
+        view.setBoolean(R.id.compact_complete, "setEnabled", controls.primary != null)
+        view.setInt(R.id.compact_complete, "setBackgroundResource",
+            if (controls.primary == null) R.drawable.notification_control else R.drawable.notification_primary)
+        controls.primary?.let { view.setOnClickPendingIntent(R.id.compact_complete, action(s, it)) }
+        if (controls.chooseRir) {
+            view.setTextViewText(R.id.compact_rir_label, "${controls.primaryText} · ${controls.title}")
+            listOf(R.id.compact_rir0, R.id.compact_rir1, R.id.compact_rir2, R.id.compact_rir3, R.id.compact_rir4).forEachIndexed { rir, id ->
+                view.setContentDescription(id, "RIR $rir")
+                view.setOnClickPendingIntent(id, action(s, WorkoutEvent.SelectRir, rir))
+            }
+        }
+        visible(R.id.compact_pause, controls.pause)
+        if (controls.pause) view.setOnClickPendingIntent(R.id.compact_pause, action(s, WorkoutEvent.PauseSession))
+        // Planned sessions give this place to pause: tapping the notification itself opens the editor.
+        visible(R.id.compact_edit, s.source == null)
+        view.setOnClickPendingIntent(R.id.compact_edit, openEditor(s))
+        return view
+    }
+
+    /**
+     * A running clock ticks inside SystemUI. Posting it every second made SystemUI rebuild the buttons every second,
+     * and a tap that met the rebuild was lost (docs/LOCK_SCREEN.md).
+     */
+    private fun RemoteViews.showClock(id: Int, timer: PanelTimer?, now: ClockSnapshot) {
+        setViewVisibility(id, if (timer == null) View.GONE else View.VISIBLE)
+        if (timer == null) return
+        val countdown = timer.kind != TimerKind.WAIT
+        setChronometerCountDown(id, countdown)
+        setChronometer(id, chronometerBase(timer, now.elapsedMillis), null, timer.running)
+        if (!timer.running) setTextViewText(id, counterText(timer.millis, countdown))
+    }
+
     @Suppress("MissingPermission")
     @Synchronized
     fun update(s: WorkoutState, force: Boolean = false) {
-        val timer = s.surfaceTimer(clockSnapshot(context))
-        val catalog = context.workoutApp.catalog.catalog.value
-        if (!force && publishedState == s && publishedTimer == timer && publishedCatalog == catalog) return
+        val now = clockSnapshot(context)
+        val timer = s.panelTimer(now)
+        val next = Published(s, context.workoutApp.catalog.catalog.value, onLockScreen, timer?.let { it.kind to it.running }, s.restNeedsOk(now))
+        val clock = timer?.takeIf { it.running }?.let { chronometerBase(it, now.elapsedMillis) }
+        // The clock is posted again only when it moved, as when the wall time changes after a reboot.
+        val sameClock = clock == null || publishedClock.let { it != null && abs(it - clock) < 500 }
+        if (!force && published == next && sameClock) return
         if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
             NotificationManagerCompat.from(context).notify(ID, build(s))
-            publishedState = s; publishedTimer = timer; publishedCatalog = catalog
+            published = next; publishedClock = clock
             Log.d("WorkoutNotification", "posted revision=${s.revision} at=${SystemClock.elapsedRealtime()}")
         }
     }

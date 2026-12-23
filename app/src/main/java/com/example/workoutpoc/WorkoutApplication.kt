@@ -113,6 +113,8 @@ class WorkoutApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         scope.launch { safely { repository.restore() } }
+        // The notification depends on them too, and it can be up without the Activity.
+        scope.launch { safely { settings.restore() } }
         scope.launch {
             try {
                 wearBridge.publishChanges()

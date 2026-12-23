@@ -59,9 +59,9 @@ import java.io.OutputStream
 @Serializable enum class BriefStatus {
     /** The next week can be planned now. */
     READY,
-    /** The next week is already in the program; it needs real records before another week is planned. */
+    /** The next week is already in the program; it has to be recorded or closed before another week is planned. */
     ALREADY_PLANNED,
-    /** The last week of the plan has real records: the cycle is over and needs an evaluation, not a new week. */
+    /** The last week of the plan has real records or was closed: the cycle needs an evaluation, not a new week. */
     CYCLE_COMPLETE
 }
 
@@ -204,7 +204,13 @@ object PlanOutlines {
             "Regeneración de la semana $number (${weeks[index].second.name}). $reason Al aprobar, la semana reemplazada y sus registros se borran.")
     }
 
-    fun brief(o: PlanOutline, program: TrainingProgram?, sessions: List<SessionResult>): NextWeekBrief {
+    /**
+     * The week to plan follows the last one that is over: a week with real records, or one of [settledWeeks] (the IDs that
+     * [com.example.workoutpoc.planning.settledWeeks] returns). A week the user closed without training moves the plan on,
+     * but it is never the reference.
+     */
+    fun brief(o: PlanOutline, program: TrainingProgram?, sessions: List<SessionResult>,
+              settledWeeks: Set<String> = emptySet()): NextWeekBrief {
         val weeks = programWeeks(program)
         val withData = sessions.filter { (it.programId == null || it.programId == o.programId) && hasRealData(it) }
         val reference = weeks.indices.lastOrNull { i -> weeks[i].second.days.any { d -> withData.any { it.sessionPlanId == d.id } } }
@@ -212,7 +218,15 @@ object PlanOutlines {
         val refSessions = refWeek?.let { w -> withData.filter { s -> w.days.any { it.id == s.sessionPlanId } } }.orEmpty()
         val missingDays = refWeek?.days?.filter { d -> refSessions.none { it.sessionPlanId == d.id } }?.map { it.name }.orEmpty()
         val refNumber = reference?.plus(1)
-        val next = (refNumber ?: 0) + 1
+        val over = maxOf(refNumber ?: 0, weeks.indexOfLast { it.second.id in settledWeeks } + 1)
+        val next = over + 1
+        // Weeks after the reference that were left behind without any real record.
+        val empty = ((refNumber ?: 0) + 1..over).toList()
+        val emptyText = when (empty.size) {
+            0 -> null
+            1 -> "La semana ${empty.single()} quedó sin registros."
+            else -> "Las semanas ${empty.dropLast(1).joinToString(", ")} y ${empty.last()} quedaron sin registros."
+        }
         val status = when {
             next > o.weeks.size -> BriefStatus.CYCLE_COMPLETE
             next <= weeks.size -> BriefStatus.ALREADY_PLANNED
@@ -223,10 +237,13 @@ object PlanOutlines {
         val (inBlock, blockSize) = target?.let { weekInBlock(o, it.number) } ?: (null to null)
         val total = o.weeks.size
         val message = when (status) {
-            BriefStatus.CYCLE_COMPLETE -> "La semana $total es la última del plan y ya tiene registros. No se planifica una semana ${total + 1}. Al terminar sus días, genera un nuevo plan de 12 semanas con el historial del ciclo."
-            BriefStatus.ALREADY_PLANNED -> "La semana $next ya está en el programa (${weeks[next - 1].second.name}). Regístrala antes de planificar la siguiente."
-            BriefStatus.READY -> (if (refNumber == null) "Sin registros reales todavía: se planifica la semana 1."
-                else "Referencia: semana $refNumber (${refWeek!!.name}). Se planifica la semana $next.") +
+            BriefStatus.CYCLE_COMPLETE -> "La semana $total es la última del plan y ${if (refNumber == total) "ya tiene registros" else "quedó sin registros"}. No se planifica una semana ${total + 1}. Al terminar sus días, genera un nuevo plan de 12 semanas con el historial del ciclo."
+            BriefStatus.ALREADY_PLANNED -> "La semana $next ya está en el programa (${weeks[next - 1].second.name}). Regístrala, o ciérrala en Hoy, antes de planificar la siguiente."
+            BriefStatus.READY -> (when {
+                refNumber == null && emptyText == null -> "Sin registros reales todavía: se planifica la semana 1."
+                refNumber == null -> "Sin registros reales todavía. $emptyText Se planifica la semana $next."
+                else -> listOfNotNull("Referencia: semana $refNumber (${refWeek!!.name}).", emptyText, "Se planifica la semana $next.").joinToString(" ")
+            }) +
                 " Bloque ${block!!.name}, semana $inBlock de $blockSize; ${target!!.phase} · ${target.microcycle}" +
                 (if (target.deload) "; descarga." else ".") +
                 (if (missingDays.isNotEmpty()) " Días sin registros en la referencia: ${missingDays.joinToString(", ")}." else "")

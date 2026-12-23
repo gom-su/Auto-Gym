@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +57,8 @@ val LocalBackLabel = staticCompositionLocalOf<String?> { null }
 fun AppScreen(
     title: String, backLabel: String, onBack: () -> Unit, backEnabled: Boolean = true, busy: Boolean = false,
     message: String? = null,
+    /** Label and effect of the one thing to do about [message], such as "Deshacer". */
+    messageAction: Pair<String, () -> Unit>? = null,
     actions: @Composable RowScope.() -> Unit = {}, listState: LazyListState = rememberLazyListState(),
     drillUp: Boolean = false,
     /** Pinned under the list: the actions of an editing flow (save, cancel), reachable whatever the scroll position. */
@@ -84,7 +88,7 @@ fun AppScreen(
                 // A detail (one exercise, one session) shows only itself; its Up arrow leads back to the list and the tabs.
                 if (!drillUp) root?.header?.invoke()
                 BusyTrack(busy)
-                StatusArea(message)
+                StatusArea(message, messageAction)
             } }
         }
     ) { padding ->
@@ -116,12 +120,12 @@ fun rememberViewListState(key: Any?): LazyListState {
  * never moves the content. The user can hide it; a new message shows again.
  */
 @Composable
-fun StatusArea(message: String?) {
+fun StatusArea(message: String?, action: Pair<String, () -> Unit>? = null) {
     var hidden by remember(message) { mutableStateOf(false) }
     // Shown without an enter animation: content that slides while the user is about to tap makes the tap miss.
     if (message != null && !hidden) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Banner(message, Modifier.widthIn(max = MaxContentWidth).padding(horizontal = Spacing.gutter, vertical = Spacing.xs),
-            onDismiss = { hidden = true })
+            onDismiss = { hidden = true }, inlineAction = action?.let { (label, run) -> { TextButton(onClick = run) { Text(label) } } })
     }
 }
 
@@ -175,19 +179,24 @@ private fun Tone.icon() = when (this) {
 /** Inline status message, announced politely by screen readers when it appears or changes. */
 @Composable
 fun Banner(text: String, modifier: Modifier = Modifier, tone: Tone = toneOf(text), title: String? = null,
-           action: (@Composable () -> Unit)? = null, onDismiss: (() -> Unit)? = null) {
+           action: (@Composable () -> Unit)? = null, onDismiss: (() -> Unit)? = null,
+           /** Beside the text instead of under it: one short action on a brief message, such as "Deshacer". */
+           inlineAction: (@Composable () -> Unit)? = null) {
     val (container, content) = toneColors(tone)
     Surface(modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, shape = MaterialTheme.shapes.medium,
         color = container, contentColor = content) {
-        Row(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Row(Modifier.padding(horizontal = Spacing.lg, vertical = if (inlineAction == null) Spacing.md else Spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            verticalAlignment = if (inlineAction == null) Alignment.Top else Alignment.CenterVertically) {
             Icon(tone.icon(), contentDescription = null, modifier = Modifier.size(20.dp).padding(top = 1.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 title?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
                 Text(text, style = MaterialTheme.typography.bodyMedium)
                 action?.let { Box(Modifier.offset(x = (-12).dp)) { it() } }
             }
+            inlineAction?.let { Box(Modifier.offset(x = 8.dp)) { it() } }
             onDismiss?.let {
-                IconButton(onClick = it, modifier = Modifier.size(32.dp).offset(x = 8.dp, y = (-4).dp)) {
+                IconButton(onClick = it, modifier = Modifier.size(32.dp).offset(x = 8.dp, y = if (inlineAction == null) (-4).dp else 0.dp)) {
                     Icon(AppIcons.Close, contentDescription = "Ocultar mensaje", modifier = Modifier.size(18.dp))
                 }
             }
@@ -235,6 +244,24 @@ fun NavRow(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, su
             }
             badge?.invoke()
             Icon(AppIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A setting that is on or off. The whole row toggles, so the label is a tap target and is announced with its state. */
+@Composable
+fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, supporting: String? = null,
+              icon: ImageVector? = null) {
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp)
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            icon?.let { IconBadge(it) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                supporting?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            Switch(checked, null)
         }
     }
 }

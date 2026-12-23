@@ -16,6 +16,14 @@
         <item name="android:background">@drawable/notification_control</item>
         <item name="android:clickable">true</item>
     </style>
+    <!-- RIR choice in the collapsed notification: equal columns, text centred in the visible part of the chip. -->
+    <style name="NotificationRirChip" parent="NotificationControl">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:background">@drawable/notification_rir_chip</item>
+    </style>
     <style name="OverlayControl" parent="android:style/Widget.Material.Button.Borderless">
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">48dp</item>

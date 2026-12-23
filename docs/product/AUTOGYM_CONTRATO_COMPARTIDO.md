@@ -119,7 +119,7 @@ data class SessionComment(
 
 - **Anclaje (requisito 2)**: `dayId` + `exerciseId` + `setIndex` identifican la aparición exacta de un ejercicio en la semana. Un comentario con `dayId` solo aparece junto a ese día. Sin `dayId` pero con `exerciseId`, se muestra a nivel de semana con el nombre del ejercicio para no perderlo. `setIndex` es la posición de la serie dentro de su ejercicio (base 0).
 
-- **Almacén propio**: los comentarios no viven dentro de la semana ni de sus registros. Reemplazar una semana y borrar sus registros **no** borra comentarios; `weekId` queda solo como origen.
+- **Almacén propio**: los comentarios no viven dentro de la semana ni de sus registros. Reemplazar una semana y borrar sus registros **no** borra comentarios; `weekId` queda solo como origen. Borrar una sesión tampoco: sus comentarios siguen vigentes con `sessionId = null`, para no apuntar a una sesión que ya no existe.
 - **Contexto de generación**: se incluyen comentarios vigentes (`resolvedAtMillis = null`) del **mismo `programId`**. Para comentarios de ejercicio, solo los del `exerciseId` que aparece en la generación.
 - Las notas de serie y cardio existentes (`SetRecord.notes`, `CardioEntry.notes`) siguen válidas.
 

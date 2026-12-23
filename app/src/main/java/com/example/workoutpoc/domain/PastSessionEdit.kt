@@ -168,7 +168,8 @@ internal fun WorkoutState.withCorrectedTimes(e: PastSessionEdit, now: ClockSnaps
         if (updated == old) return@forEach
         cardio = cardio.map { if (it.id == old.id) updated.copy(editedAtMillis = now.wallMillis) else it }
         val delta = ((updated.durationSeconds ?: 0) - (old.durationSeconds ?: 0)) * 1000L
-        if (spans != null && old.plannedCardioId != null && delta != 0L) {
+        // Cardio recorded without the timer has no measured span: correcting it must not make one up.
+        if (spans != null && old.plannedCardioId != null && !old.withoutTimer && delta != 0L) {
             val stepId = old.plannedCardioId
             spans.shiftGroup(delta, cardioFocus(TimedActivity.CARDIO, stepId), { it.stepId == stepId && it.setIndex == null }) {
                 it.activity == TimedActivity.CARDIO && it.stepId == stepId

@@ -9,7 +9,8 @@ No sustituyas estas fuentes por conocimiento genérico. Prioridad: dolor y segur
 
 ## Estado de la próxima semana (status del brief)
 - READY: planifica exactamente la semana weekNumber en blockId.
-- ALREADY_PLANNED: no generes nada. Esa semana ya está en el programa; hay que registrarla primero.
+- Semanas sin entrenar: si weekNumber es mayor que referenceWeekNumber + 1, o referenceWeekNumber es null y weekNumber es mayor que 1, las semanas intermedias quedaron sin registros porque la persona no entrenó y las cerró (lo dice message). No las trates como entrenadas ni progreses desde lo que tenían planificado: parte de los últimos registros reales, ten en cuenta el tiempo sin entrenar y dilo en reasons.
+- ALREADY_PLANNED: no generes nada. Esa semana ya está en el programa; hay que registrarla o cerrarla en Hoy primero.
 - CYCLE_COMPLETE: no inventes una semana más. Escribe una nota breve de cierre (adherencia, progresos, molestias, propuesta para el siguiente ciclo).
 - Semana 1 (el programa aún no tiene registros): construye la semana desde los days del plan. No es una semana de calibración si hay historial previo, en context.history o en registros de ciclos anteriores que la persona adjunte:
   - Ejercicio con exposiciones recientes del mismo exerciseId, con la misma unidad, base y equipo, aunque fueran en otro día o programa: es una semana normal. Parte de la exposición más reciente con un rango de repeticiones parecido, usa su carga y repeticiones logradas, aplica la regla de progresión y el RIR del objetivo, sin margen extra.
