@@ -8,7 +8,7 @@ When a week did not go as planned, **Repetir semana** starts it over. It is the 
 - The confirmation says that all days are pending again, that what was trained is kept, and which later week waits. **Deshacer** takes it back.
 - Later, **Cancelar la repetición** (Hoy or Adherencia) does the same while the new attempt has no session. Marks made in it go with it. Once something is recorded it is history: delete the session first ([deleting a session](SESSION_DELETION.md)).
 - A week can be repeated several times. It is refused while a session is in progress. It is not offered when a later week has records.
-- If the next week was already saved, it waits until the repeat is over. Then **Regenerar Semana 2 con lo que repetiste** asks the agent for it again with the new data. It is optional, and only offered when there is an active plan, the repeat has sessions later than that week's approval, that week has no records and it is the last one saved in its block, the only one the app can replace.
+- If the next week was already saved, it waits until the repeat is over. Then **Regenerar Semana 2 con lo que repetiste** asks the agent for it again with the new data. It is optional, and only offered when there is an active plan, something was completed in the repeat after that week was approved, that week has no records and it is the last one saved in its block, the only one the app can replace.
 
 ## Model
 

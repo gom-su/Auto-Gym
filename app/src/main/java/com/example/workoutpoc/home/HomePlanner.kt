@@ -1,5 +1,6 @@
 package com.example.workoutpoc.home
 
+import com.example.workoutpoc.domain.SetStatus
 import com.example.workoutpoc.domain.WorkoutState
 import com.example.workoutpoc.planning.*
 
@@ -117,7 +118,9 @@ object HomePlanner {
         val planDeload = outline?.weeks?.find { it.number == index + 1 }?.deload == true
         // The week before was trained again after this one was planned: the plan does not know those results.
         val repeatedAt = lastWeek?.takeIf { index == last + 1 }?.let { w ->
-            sessions.mapNotNull { s -> s.startedAtMillis?.takeIf { s.source?.let { it.programId == program.id && it.weekId == w.week.id && it.attempt > 1 } == true } }.maxOrNull()
+            // As in the brief, a session where nothing was completed brings no data.
+            sessions.filter { s -> s.source?.let { it.programId == program.id && it.weekId == w.week.id && it.attempt > 1 } == true &&
+                (s.cardio.isNotEmpty() || s.records.any { it.status == SetStatus.COMPLETED }) }.mapNotNull { it.startedAtMillis }.maxOrNull()
         }
         val outdated = if (repeatedAt != null && regenerable(index) && (approvedAt[week.id] ?: 0) < repeatedAt) OutdatedWeek(program, week) else null
         return HomeSummary(program, CurrentWeek(program, block, week, index + 1, outline?.weeks?.size, byWeek[week.id]?.days.orEmpty(),
