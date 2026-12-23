@@ -29,9 +29,10 @@ Week N of the plan is the N-th week of the program: blocks in order, weeks in or
 | Field | Meaning |
 | --- | --- |
 | `referenceWeekNumber` | Highest week with real records. A session counts only if it is completed or partial and has a completed or partial set or cardio entry. Declared "not performed" or empty sessions do not count. `null` when nothing was recorded. |
-| `referenceSessionIds`, `referenceDaysWithoutData` | The recorded sessions of that week (IDs in the context history), and its days without records. |
+| `referenceSessionIds`, `referenceDaysWithoutData` | The recorded sessions of that week (IDs in the context history), and its days without records. In a [repeated week](REPEAT_WEEK.md), the sessions of the latest attempt in which each day was trained, and the days not trained in any attempt. |
+| `referenceAttempt`, `referenceAttempts` | Only when the reference week was repeated; absent otherwise. The latest attempt with real records, and one entry per attempt: `number`, `sessionIds`, `trainedDays`, `daysWithoutData`, `firstSessionAt`, `lastSessionAt`. `message` says it too. |
 | `weekNumber` | The week after the last one that is over: a week with real records, or a [settled](ADHERENCE.md#closing-a-week) one, which the user may have closed without training. It is 1 when there is none. So it can be more than `referenceWeekNumber + 1`, and `referenceWeekNumber` can be `null` past week 1; `message` then says which weeks had no records. |
-| `status` | `READY`: plan `weekNumber` now. `ALREADY_PLANNED`: that week is already in the program; record it or close it first. `CYCLE_COMPLETE`: the last week has records or was closed; no new week. |
+| `status` | `READY`: plan `weekNumber` now. `ALREADY_PLANNED`: that week is already in the program; record it or close it first. A repeat under way counts here: its week waits again. `CYCLE_COMPLETE`: the last week has records or was closed; no new week. |
 | `blockId`, `blockName`, `weekInBlock`, `weeksInBlock`, `target` | The plan entry for `weekNumber`: block, position in block, phase, microcycle, deload, targets, cardio. |
 | `message` | The same in one Spanish sentence, shown in the app. |
 
@@ -89,7 +90,7 @@ Cardio is prescribed by the plan week. When the plan distributes it per day, eac
 - **`create_plan_outline`:** writes a `PlanOutline` package to the outbox. It applies the same validation, and an active plan can only be revised with the same ID and a higher version.
 - **`get_next_week_brief(programId)`:** returns the brief together with:
   - the plan's goals, rules, days and blocks;
-  - the reference week with its recorded sessions;
+  - the reference week with its recorded sessions, those of every attempt when it was repeated (`weekAttempt` on each session);
   - the week before it, for trends.
 - **`create_week_proposal`:** for a program with a plan, it accepts only a brief with status `READY` and the brief's block. The program and block may not exist yet; approval creates them.
 
