@@ -34,7 +34,7 @@ interface AgentChat : Closeable {
 fun interface AgentChatFactory { fun open(apiKey: String, system: String): AgentChat }
 
 object ClaudeModel {
-    const val ID = "claude-sonnet-5-5"
+    const val ID = "claude-sonnet-5-6"
     /** Room for the model's reasoning plus a whole week of JSON; responses are streamed, so the size costs no timeout. */
     const val MAX_TOKENS = 64_000L
     /** If a safety classifier declines the request, the API retries it on another model instead of failing. */

@@ -51,7 +51,7 @@ The message says what happened: a rejected or revoked key, no permission for the
 
 ## Model and cost
 
-Requests use `claude-sonnet-5-5` at high effort, streamed. The cost of one generation depends mostly on how much history the context holds; it is charged to your API account.
+Requests use `claude-sonnet-5-6` at high effort, streamed. The cost of one generation depends mostly on how much history the context holds; it is charged to your API account.
 
 ## Verification (2026-11-10)
 
