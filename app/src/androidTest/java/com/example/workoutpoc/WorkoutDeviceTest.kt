@@ -151,7 +151,8 @@ class WorkoutDeviceTest {
         awaitState("Overlay RIR") { it.values.rir == 3 }
         shade()
         assertEquals("350", app.repository.state.value.values.weightTenths.toString())
-        assertNotNull(device.wait(Until.findObject(By.res(pkg, "weight").text("35 kg")), 4_000))
+        // 32.5 kg were recorded in the first set.
+        assertNotNull(device.wait(Until.findObject(By.res(pkg, "weight").text("35 kg\n+2,5 kg")), 4_000))
         control("rir1")
         awaitState("Notification synchronizes overlay") { it.values.rir == 1 }
         device.pressBack()

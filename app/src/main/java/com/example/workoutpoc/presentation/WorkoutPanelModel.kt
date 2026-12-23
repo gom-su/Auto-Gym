@@ -24,6 +24,7 @@ import com.example.workoutpoc.domain.restSignedBalance
 import com.example.workoutpoc.domain.rirLabel
 import com.example.workoutpoc.wearprotocol.PanelAction
 import com.example.workoutpoc.wearprotocol.PanelAction.*
+import com.example.workoutpoc.wearprotocol.PanelChange
 import com.example.workoutpoc.wearprotocol.PanelControl
 import com.example.workoutpoc.wearprotocol.PanelMode
 import com.example.workoutpoc.wearprotocol.PanelSnapshot
@@ -111,7 +112,11 @@ internal fun WorkoutState.panelSnapshot(
             PanelMode.CARDIO -> currentCardio?.modality ?: "Cardio"
             else -> snapshot.title
         },
-        subtitle = set?.let { "${it.setType.surfaceLabel()} · serie ${it.number}/${it.total}" }.orEmpty(),
+        subtitle = set?.let {
+            // While the title says something else (paused, waiting), the subtitle says which exercise the set belongs to.
+            val exercise = if (phase == Phase.ActiveSet && (isPaused || mode == PanelMode.WAIT)) "${it.exercise} · " else ""
+            "$exercise${it.setType.surfaceLabel()} · serie ${it.number}/${it.total}"
+        }.orEmpty(),
         notice = seriesNotice?.text,
         weight = set?.let { loadLabel(values.weightTenths, it.unit) },
         reps = values.reps,
@@ -131,13 +136,15 @@ internal fun WorkoutState.panelSnapshot(
             },
             nextTitle = if (mode == PanelMode.REST) nextCardio?.modality ?: plan.getOrNull(index + 1)?.exercise else null,
             nextDetail = if (mode == PanelMode.REST) {
-                nextCardio?.let { counterText(it.plannedSeconds * 1000L) }
-                    ?: seriesNotice?.detail?.lineSequence()?.elementAtOrNull(1)
+                seriesNotice?.target
             } else null,
             restAddSeconds = if (mode == PanelMode.REST && !isPaused) {
                 openRestSegment?.let { (120 - it.configuredSeconds).coerceIn(0, 30) } ?: 30
             } else 0,
         ),
+        change = seriesNotice?.takeIf { it.change != StepChange.NONE }?.let {
+            PanelChange(it.change.isNewStep, it.label, it.load?.delta, it.reps?.delta)
+        },
     )
 }
 

@@ -1,0 +1,2 @@
+<!-- Another exercise or cardio: the only tinted block of the floating panel. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#2C5110"/><corners android:radius="16dp"/></shape>

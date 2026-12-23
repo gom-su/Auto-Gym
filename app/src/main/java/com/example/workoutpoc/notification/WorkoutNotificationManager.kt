@@ -6,8 +6,10 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.SystemClock
-import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.util.Log
 import android.view.View
@@ -109,7 +111,10 @@ class WorkoutNotificationManager(private val context: Context) {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS).setShowWhen(false)
         if (!s.phase.inProgress) return builder.build()
 
-        val compact = compactView(s, now)
+        val notice = s.seriesNotice(context.workoutApp.catalog.catalog.value.exercises)
+        val change = notice?.takeIf { it.change.isNewStep }
+        val setControls = s.phase == Phase.ActiveSet && !paused && !waiting
+        val compact = compactView(s, now, change)
         val expanded = RemoteViews(context.packageName, R.layout.notification_expanded)
         fun visible(id: Int, show: Boolean) = expanded.setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
         fun bind(id: Int, text: String, event: WorkoutEvent, enabled: Boolean = true) {
@@ -122,20 +127,37 @@ class WorkoutNotificationManager(private val context: Context) {
 
         val expired = s.restNeedsOk(now)
         val hint = s.completionHint()
-        val notice = s.seriesNotice(context.workoutApp.catalog.catalog.value.exercises)
-        visible(R.id.rest_next, notice != null)
-        notice?.let {
-            val signals = it.changes.filter { c -> c == "Cambia de máquina" || c.startsWith("Carga") || c.startsWith("Repeticiones") }
-            val text = it.compactText()
-            expanded.setTextViewText(R.id.rest_next, SpannableString(text).apply {
-                signals.forEach { signal -> val start = text.indexOf(signal); if (start >= 0) setSpan(StyleSpan(Typeface.BOLD), start, start + signal.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-            })
+        visible(R.id.title, change == null || !setControls)
+        visible(R.id.change, change != null)
+        if (change != null) {
+            expanded.setTextViewCompoundDrawablesRelative(R.id.change_label, change.icon, 0, 0, 0)
+            // With the set's controls below there is no line to spare: the set goes with the label, and its values are in the controls.
+            expanded.setTextViewText(R.id.change_label, listOfNotNull(change.label, change.position.takeIf { setControls }).joinToString(" · "))
+            expanded.setTextViewText(R.id.change_name, change.name)
+            visible(R.id.change_detail, !setControls)
+            expanded.setTextViewText(R.id.change_detail, listOfNotNull(change.position, change.target).joinToString(" · "))
+            visible(R.id.change_preparation, change.preparationText != null)
+            expanded.setInt(R.id.change_preparation, "setMaxLines", if (setControls) 1 else 2)
+            expanded.setTextViewText(R.id.change_preparation, change.preparationText)
+            expanded.setContentDescription(R.id.change, change.spoken)
         }
-        visible(R.id.set_controls, s.phase == Phase.ActiveSet && !paused && !waiting)
+        val next = notice?.takeIf { it.upcoming && change == null }
+        visible(R.id.rest_next, next != null)
+        if (next != null) {
+            expanded.setTextViewText(R.id.rest_next, SpannableStringBuilder("${next.label}: ${next.position.orEmpty()}\n").apply {
+                append(next.load.withDelta(" ")).append(" · ").append(next.reps.withDelta(" "))
+            })
+            expanded.setContentDescription(R.id.rest_next, next.spoken)
+        }
+        visible(R.id.set_controls, setControls)
         visible(R.id.notification_rir, current?.setType == SetType.WORK)
         if (s.phase == Phase.ActiveSet) {
-            expanded.setTextViewText(R.id.weight, loadLabel(s.values.weightTenths, current?.unit ?: WeightUnit.KG))
-            expanded.setTextViewText(R.id.reps, "${s.values.reps} reps")
+            // Under the value, the difference from the previous set.
+            val load = loadLabel(s.values.weightTenths, current?.unit ?: WeightUnit.KG); val reps = "${s.values.reps} reps"
+            expanded.setTextViewText(R.id.weight, StepValue(load, notice?.load?.delta).withDelta("\n"))
+            expanded.setTextViewText(R.id.reps, StepValue(reps, notice?.reps?.delta).withDelta("\n"))
+            expanded.setContentDescription(R.id.weight, listOfNotNull(load, notice?.load?.spokenDelta).joinToString(", "))
+            expanded.setContentDescription(R.id.reps, listOfNotNull(reps, notice?.reps?.spokenDelta).joinToString(", "))
             mapOf(R.id.weight_minus to WorkoutEvent.DecrementWeight, R.id.weight_plus to WorkoutEvent.IncrementWeight,
                 R.id.reps_minus to WorkoutEvent.DecrementReps, R.id.reps_plus to WorkoutEvent.IncrementReps).forEach { (id, event) ->
                 expanded.setOnClickPendingIntent(id, action(s, event))
@@ -176,16 +198,38 @@ class WorkoutNotificationManager(private val context: Context) {
             .setCustomContentView(compact).setCustomBigContentView(expanded).build()
     }
 
-    private fun compactView(s: WorkoutState, now: ClockSnapshot): RemoteViews {
+    /** A value that changes is bold and followed by its difference in the accent; one that does not is plain text. */
+    private fun StepValue?.withDelta(separator: String): CharSequence {
+        val delta = this?.delta ?: return this?.text.orEmpty()
+        return SpannableStringBuilder().apply {
+            append(text, StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE).append(separator)
+            val start = length
+            append(delta)
+            for (span in listOf(StyleSpan(Typeface.BOLD), RelativeSizeSpan(0.92f), ForegroundColorSpan(context.getColor(R.color.notification_selected))))
+                setSpan(span, start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    private val SeriesNotice.icon: Int
+        get() = if (change == StepChange.CARDIO) R.drawable.ic_step_cardio else R.drawable.ic_step_exercise
+
+    private fun compactView(s: WorkoutState, now: ClockSnapshot, change: SeriesNotice?): RemoteViews {
         val view = RemoteViews(context.packageName, R.layout.notification_compact)
         val controls = s.compactControls(now)
         fun visible(id: Int, show: Boolean) = view.setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
         visible(R.id.compact_step, !controls.chooseRir)
         visible(R.id.compact_rir, controls.chooseRir)
-        view.setTextViewText(R.id.compact_title, controls.title)
+        // The running rest names what to go and prepare; the clock and Saltar already say that it is a rest.
+        val timer = s.panelTimer(now)
+        val title = change?.name.takeIf { timer?.kind == TimerKind.REST && s.paused == null } ?: controls.title
+        val marked = change?.takeIf { it.name == title }
+        view.setTextViewText(R.id.compact_title, title)
+        // Always set, also to nothing: SystemUI reuses the views of the previous notification.
+        view.setTextViewCompoundDrawablesRelative(R.id.compact_title, marked?.icon ?: 0, 0, 0, 0)
+        view.setContentDescription(R.id.compact_title, marked?.let { "${it.label}: ${it.name}" })
         visible(R.id.compact_detail, controls.detail != null)
         view.setTextViewText(R.id.compact_detail, controls.detail.orEmpty())
-        view.showClock(R.id.compact_countdown, s.panelTimer(now), now)
+        view.showClock(R.id.compact_countdown, timer, now)
         view.setTextViewText(R.id.compact_complete, controls.primaryText)
         view.setBoolean(R.id.compact_complete, "setEnabled", controls.primary != null)
         view.setInt(R.id.compact_complete, "setBackgroundResource",
