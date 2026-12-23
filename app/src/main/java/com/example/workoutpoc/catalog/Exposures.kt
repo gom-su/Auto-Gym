@@ -12,7 +12,9 @@ data class ExposureSet(val values: SetValues, val warmup: Boolean, val extra: Bo
 data class Exposure(
     val sessionId: String, val startedAtMillis: Long, val label: String, val sets: List<ExposureSet>,
     /** Planned-week identity, used to apply user-declared context such as deload weeks. */
-    val programId: String? = null, val weekId: String? = null
+    val programId: String? = null, val weekId: String? = null,
+    /** Planned day and attempt at its week: the same day in two attempts is the same prescription done twice. */
+    val dayId: String? = null, val attempt: Int = 1
 ) {
     private val work get() = sets.filter { !it.warmup && !it.skipped }
     val workSets get() = work.size
@@ -51,9 +53,10 @@ fun exposures(exerciseId: String, sessions: List<WorkoutState>): List<ExposureGr
             bySessionGroup.getOrPut(Key(p.unit, p.basis)) { mutableListOf() } +=
                 ExposureSet(r.values, (p.setType != com.example.workoutpoc.domain.SetType.WORK), p.extra, r.status == SetStatus.SKIPPED, p.exercise)
         }
-        val label = s.source?.let { "${it.programName} · ${it.weekName} · ${it.dayName}" } ?: "Sesión"
+        val label = s.source?.let { "${it.programName} · ${it.weekLabel} · ${it.dayName}" } ?: "Sesión"
         val start = s.startedAtMillis ?: s.records.minOfOrNull { it.completedAtMillis } ?: 0
-        bySessionGroup.forEach { (key, sets) -> byGroup.getOrPut(key) { mutableListOf() } += Exposure(s.sessionId, start, label, sets, s.source?.programId, s.source?.weekId) }
+        bySessionGroup.forEach { (key, sets) -> byGroup.getOrPut(key) { mutableListOf() } +=
+            Exposure(s.sessionId, start, label, sets, s.source?.programId, s.source?.weekId, s.source?.dayId, s.source?.attempt ?: 1) }
     }
     return byGroup.map { (key, list) -> ExposureGroup(key.unit, key.basis, list.sortedByDescending { it.startedAtMillis }) }
         .sortedByDescending { g -> g.exposures.maxOf { it.startedAtMillis } }

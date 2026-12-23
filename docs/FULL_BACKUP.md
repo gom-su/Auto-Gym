@@ -49,7 +49,7 @@ This is an illustrative envelope, not an importable fixture. All envelope fields
 | `measurements` | `measurements-v1.json` | Values, units, methods and optional measurement context. A backup with visceral fat needs an app version that knows it ([compatibility](BODY_MEASUREMENTS.md#storage-and-compatibility)) |
 | `exercises` | `exercises-v1.json` | Stable exercise IDs, names, aliases, equipment and setup |
 | `planningAnswers` | `planning-answers-v1.json` | Answers and explicit unavailable responses |
-| `weekAnnotations` | `week-annotations-v1.json` | Deloads, days not performed and weekly goals |
+| `weekAnnotations` | `week-annotations-v1.json` | Deloads, days not performed, repeated weeks and weekly goals |
 | `migrations` | `migrations-v1.json` | Original Obsidian documents, parser output and acknowledged issues |
 | `settings` | `app-settings-v1.json` | App preferences, including the default logging mode |
 

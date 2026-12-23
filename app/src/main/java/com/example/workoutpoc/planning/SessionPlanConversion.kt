@@ -11,18 +11,18 @@ import kotlin.math.roundToInt
 /** Rest used only for the timer when a prescription omits it; it is shown as a default, never exported as prescribed. */
 const val DEFAULT_REST_SECONDS = 90
 
-/** A planned day located in the library by identity, with display names snapshotted for the session. */
-data class DaySelection(val program: TrainingProgram, val block: TrainingBlock, val week: WeekPlan, val day: SessionPlan) {
-    val source get() = SessionSource(program.id, program.name, block.id, week.id, week.name, week.version, day.id, day.name)
+/** A planned day located in the library by identity, with display names snapshotted for the session, and the attempt it is trained in. */
+data class DaySelection(val program: TrainingProgram, val block: TrainingBlock, val week: WeekPlan, val day: SessionPlan, val attempt: Int = 1) {
+    val source get() = SessionSource(program.id, program.name, block.id, week.id, week.name, week.version, day.id, day.name, attempt)
     val previousWeekId: String?
         get() = program.blocks.flatMap { it.weeks }.let { weeks ->
             weeks.getOrNull(weeks.indexOfFirst { it.id == week.id } - 1)?.id
         }
 }
 
-fun TrainingProgram.findDay(weekId: String, dayId: String): DaySelection? {
+fun TrainingProgram.findDay(weekId: String, dayId: String, attempt: Int = 1): DaySelection? {
     for (block in blocks) for (week in block.weeks) if (week.id == weekId)
-        week.days.find { it.id == dayId }?.let { return DaySelection(this, block, week, it) }
+        week.days.find { it.id == dayId }?.let { return DaySelection(this, block, week, it, attempt) }
     return null
 }
 

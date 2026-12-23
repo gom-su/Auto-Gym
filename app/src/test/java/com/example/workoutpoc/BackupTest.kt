@@ -165,6 +165,20 @@ class BackupTest {
         assertEquals(data.settings.copy(lockScreenControls = true), BackupCodec.decode(old).data.settings)
     }
 
+    @Test fun `a backup made before weeks could be repeated restores as first attempts`() = runTest {
+        val data = rich()
+        assertTrue("a session of a plan and a mark are in it", data.weekAnnotations.notPerformed.isNotEmpty() &&
+            (data.history.sessions + data.workout).any { it.source != null })
+        fun older(e: JsonElement): JsonElement = when (e) {
+            is JsonObject -> JsonObject((e - setOf("attempt", "repeats")).mapValues { older(it.value) })
+            is JsonArray -> JsonArray(e.map(::older))
+            else -> e
+        }
+        val old = change(BackupCodec.encode(data, date, app), rehash = true) { root -> root["stores"] = older(root.getValue("stores")) }
+        assertFalse("\"attempt\"" in old || "\"repeats\"" in old)
+        assertEquals(data, BackupCodec.decode(old).data)
+    }
+
     @Test fun `corrupt unknown future and interchange files are rejected before restore`() = runTest {
         val encoded = BackupCodec.encode(rich(), date, app)
         val bad = listOf(encoded.take(encoded.length / 2), "not JSON", "[]", fixture("training-context-v1.json"),

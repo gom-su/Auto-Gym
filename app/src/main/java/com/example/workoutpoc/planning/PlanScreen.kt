@@ -90,7 +90,7 @@ class PlanViewModel(application: Application) : AndroidViewModel(application) {
         mutableUi.value = mutableUi.value.copy(ready = true, entries = entries,
             briefs = store.active.associate { o ->
                 val program = programs.find { it.id == o.programId }
-                o.id to PlanOutlines.brief(o, program, sessions, settledWeeks(program, states, app.weekAnnotations.annotations.value))
+                o.id to PlanOutlines.brief(o, program, sessions, weekProgress(program, states, app.weekAnnotations.annotations.value))
             })
     }
 

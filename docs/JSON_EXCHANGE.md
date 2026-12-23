@@ -15,7 +15,7 @@ Root: required `schemaVersion: 1`, `type`, stable `importId`, and ISO-8601 `crea
 | Measurement | `id`, `measuredAt`, `metric`, finite nonnegative `value`, explicit `unit`; optional nullable `method`, `label`, `fasted`, `timeOfDay`, `device`, `notes` (metric/unit labels and measurement provenance are preserved without conversion). The app writes `BODY_MASS` (`KG`), `BODY_FAT` and `MUSCLE_MASS` (`PERCENT`) and `VISCERAL_FAT` (`RATING`, a home scale's unitless level); older records may use other metrics and units. Calculated masses are never included |
 | WeekProposal | `id`, positive integer `version`, `programId`, `blockId`, `source`, `week` (ENT-01 WeekPlan), `differences` and `reasons` (text arrays) |
 | TrainingResults | `sessions` array; optional nullable legacy `demo` |
-| SessionResult | `id`, nullable `sessionPlanId`, `status`, nullable `startedAt`/`endedAt`/`notes`, `sets`, `cardio`; optional nullable `programId` identifies the originating cycle |
+| SessionResult | `id`, nullable `sessionPlanId`, `status`, nullable `startedAt`/`endedAt`/`notes`, `sets`, `cardio`; optional nullable `programId` identifies the originating cycle; optional `weekAttempt` (1–99, 1 when absent) is the attempt at its week, see below |
 | SetResult | `id`, nullable `prescriptionId`, reusable `exerciseId`, `status`, nullable `reps`/`rir`/`load`/`completedAt`/`notes` |
 | CardioResult | `id`, `status`, nullable `durationSeconds`/`distance`/`distanceUnit`/`notes` |
 | DemoSnapshot | full existing `WorkoutState` snapshot; `loadUnit: KG`, `loadBasis: UNSPECIFIED`, `loadScale: 10` |
@@ -25,6 +25,11 @@ All table fields are required unless marked optional, even where null is accepte
 Set loads use ENT-01 magnitude/unit/basis without conversion: KG/LB with TOTAL/PER_SIDE/PER_HAND; BODYWEIGHT and MACHINE_SETTING with matching basis. Performed reps accept 0–1000, RIR 0–10. Cardio uses explicit seconds (0–604800) and distance in M/KM/MI; distance value and unit are supplied together or both null. Generic measurement and distance values must be finite, 0–1e9. Text is nonblank when present, up to 10,000 characters. IDs follow ENT-01 syntax; session IDs are unique in results; set/cardio IDs are unique within each session; measurement IDs are unique within context. Dates parse as instants; session end cannot precede start. Arrays may be empty where no records exist.
 
 Legacy demo uses integer tenths of kilograms and preserves *all* original snapshot fields, including revision, records, early finish and rest deadlines. The original demo never recorded load basis or stable exercise IDs, so its basis is explicitly UNSPECIFIED and it is not converted into generalized session history. Its deadlines are historical data, never restarted when imported. Since ENT-04 the snapshot is a frozen `DemoStateV1` type with exactly these fields, exported only for the built-in demo; archived and current planned sessions are exported as typed `sessions` (see [planned recording](PLANNED_RECORDING.md)).
+
+**Repeated weeks.** `SessionResult.weekAttempt`, and `referenceAttempt` and `referenceAttempts` in a next-week brief, are written only when a week was [repeated](REPEAT_WEEK.md). `schemaVersion` does not change:
+- packages without a repeat are the same as before, and older packages stay importable;
+- an older app refuses a package that carries them, as any unknown field, and saves nothing: update the app;
+- the MCP server passes contexts through, so an older one still returns the attempts. It only lacks the explanation in the tool description.
 
 Strict policy: unknown fields, enum values, types, versions or missing required fields are rejected before saving; no unsupported fields are silently discarded. Input/output is limited to 1,048,576 UTF-8 bytes per package. Malformed UTF-8 files are rejected. Future versions require an explicit migration. Null and omitted *optional* fields have the same semantic meaning; whitespace, key order and omission style are not preserved. This is semantic round-trip compatibility, not byte-for-byte formatting preservation.
 

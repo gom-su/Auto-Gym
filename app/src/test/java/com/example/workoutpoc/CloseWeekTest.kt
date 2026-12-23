@@ -52,7 +52,7 @@ class CloseWeekTest {
         WeekAnnotations(notPerformed = days.map { (week, day) -> DayRef(program.id, week, day) })
     private fun HomeSummary.waitingDays() = week!!.waiting.map { DayRef(program!!.id, week!!.week.id, it.day.id) }
     private fun brief(o: PlanOutline, p: TrainingProgram, sessions: List<WorkoutState>, marks: WeekAnnotations) =
-        PlanOutlines.brief(o, p, sessions.mapNotNull { it.toSessionResult() }, settledWeeks(p, sessions, marks))
+        PlanOutlines.brief(o, p, sessions.mapNotNull { it.toSessionResult() }, weekProgress(p, sessions, marks))
 
     @Test fun `closing a partly trained week keeps its records, moves Hoy on and can be undone`() = runTest {
         val r = repo(); r.train("week-one", "day-one-a")
@@ -138,7 +138,7 @@ class CloseWeekTest {
         val r = repo(); r.train("week-one", "day-one-a", finish = false)
         val marks = mark("week-one" to "day-one-b")
         assertEquals("week-one", HomePlanner.summary(listOf(program), listOf(threeWeeks), r.sessions(), marks).week!!.week.id)
-        assertTrue(settledWeeks(program, r.sessions(), marks).isEmpty())
+        assertTrue(weekProgress(program, r.sessions(), marks).settled.isEmpty())
         r.go(WorkoutEvent.FinishWorkout)
         assertEquals("week-two", HomePlanner.summary(listOf(program), listOf(threeWeeks), r.sessions(), marks).week!!.week.id)
     }

@@ -127,7 +127,7 @@ Open **Progreso > Sesiones** for every recorded session, newest first: date, pro
 
 ### Goals and adherence (ANA-04)
 
-Open **Progreso > Adherencia** to see every planned day as completed, partial, not performed or without record (never assumed), with completed, omitted and unreached sets, and optional weekly session and cardio goals. See [adherence](docs/ADHERENCE.md).
+Open **Progreso > Adherencia** to see every planned day as completed, partial, not performed or without record (never assumed), with completed, omitted and unreached sets, and optional weekly session and cardio goals. See [adherence](docs/ADHERENCE.md). A week can be [repeated](docs/REPEAT_WEEK.md) from **Hoy**: its days are pending again and the earlier attempt stays in the history.
 
 ### Body weight and composition (ANA-03)
 

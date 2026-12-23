@@ -50,8 +50,11 @@ object WeekPrompts {
 
     fun system(weekly: String) = weekly.trimEnd() + "\n\n" + IN_APP_MODE + "\n\n" + MEASUREMENTS
 
-    fun request(contextJson: String, today: String, note: String?) = buildString {
-        append("Planifica la próxima semana del plan activo.\nFecha de hoy: $today.\n")
+    /** [replaces] is the ID of the saved week a regeneration rewrites; null for a new week. */
+    fun request(contextJson: String, today: String, note: String?, replaces: String? = null) = buildString {
+        append(if (replaces == null) "Planifica la próxima semana del plan activo.\n"
+            else "Regenera completa la semana que indica nextWeeks: ya está guardada con el ID $replaces. Conserva ese ID de semana; la app la reemplaza al aprobar la propuesta.\n")
+        append("Fecha de hoy: $today.\n")
         note?.let { append("\nNota de la persona para esta semana:\n$it\n") }
         append("\nContexto exportado de Auto-Gym (TrainingContext v1):\n<contexto>\n$contextJson\n</contexto>")
     }
@@ -69,19 +72,21 @@ object WeekPrompts {
     }
 }
 
-/** Generates exactly the next week of the active cycle. */
+/** Generates exactly the week of its brief: the next one of the active cycle, or the saved week [replaces] again. */
 class WeekGeneration(
     chat: AgentChat, private val brief: NextWeekBrief,
     taken: Set<Pair<String, Int>>,
     blocking: suspend (WeekProposal) -> List<String>,
     newImportId: () -> String = { UUID.randomUUID().toString() },
-    now: () -> String = { Instant.now().toString() }
+    now: () -> String = { Instant.now().toString() },
+    private val replaces: String? = null
 ) {
     private val conversation = GenerationConversation(chat, "WeekProposal") { pkg ->
         val proposal = pkg.proposal!!
         val problems = buildList {
             if (proposal.programId != brief.programId) add("programId debe ser ${brief.programId}, el del plan activo.")
             if (proposal.blockId != brief.blockId) add("blockId debe ser ${brief.blockId}, el bloque de la semana ${brief.weekNumber}.")
+            if (replaces != null && proposal.week.id != replaces) add("week.id debe ser $replaces, el de la semana guardada que se regenera.")
         }.ifEmpty { blocking(proposal) }
         if (problems.isNotEmpty()) throw ProgramValidationException(problems.joinToString("\n"))
         var version = proposal.version
@@ -92,7 +97,7 @@ class WeekGeneration(
 
     suspend fun start(contextJson: String, today: String, note: String?): GenerationStep {
         if (brief.status != BriefStatus.READY) throw AgentException(brief.message)
-        return conversation.start(WeekPrompts.request(contextJson, today, note))
+        return conversation.start(WeekPrompts.request(contextJson, today, note, replaces))
     }
 
     suspend fun answer(answers: List<Pair<AgentQuestion, String>>): GenerationStep = conversation.answer(answers)

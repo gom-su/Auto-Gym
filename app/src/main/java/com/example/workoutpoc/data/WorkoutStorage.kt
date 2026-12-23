@@ -9,6 +9,7 @@ import com.example.workoutpoc.domain.SetStatus
 import com.example.workoutpoc.domain.SetValues
 import com.example.workoutpoc.domain.MAX_NOTE_LENGTH
 import com.example.workoutpoc.domain.MAX_SET_REVISIONS
+import com.example.workoutpoc.domain.MAX_WEEK_ATTEMPTS
 import com.example.workoutpoc.domain.WorkoutState
 import com.example.workoutpoc.domain.currentCardio
 import com.example.workoutpoc.domain.inProgress
@@ -47,6 +48,7 @@ object WorkoutValidation {
             require(!p.warmup || p.extra)
         }
         require(if (s.source == null) s.plan.isEmpty() && s.cardioPlan.isEmpty() else plan.isNotEmpty() || s.cardioPlan.isNotEmpty())
+        require(s.source == null || s.source.attempt in 1..MAX_WEEK_ATTEMPTS)
         require(s.index in 0..if (s.phase == Phase.ActiveCardio) plan.size else plan.lastIndex.coerceAtLeast(0))
         require((s.phase != Phase.ActiveSet && s.phase != Phase.Resting) || s.index in plan.indices)
         if (s.phase != Phase.ActiveCardio) plan.getOrNull(s.index)?.let { values(s.values, it, allowZeroReps = true) }

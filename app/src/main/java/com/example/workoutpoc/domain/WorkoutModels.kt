@@ -193,8 +193,19 @@ data class PauseMark(val elapsedMillis: Long, val wallMillis: Long, val bootCoun
 data class SessionSource(
     val programId: String, val programName: String, val blockId: String,
     val weekId: String, val weekName: String, val weekVersion: Int,
-    val dayId: String, val dayName: String
-)
+    val dayId: String, val dayName: String,
+    /** Which attempt at the week the session belongs to, from 1 (docs/REPEAT_WEEK.md). Data from before weeks could be repeated is the first. */
+    val attempt: Int = 1
+) {
+    /** The week's name for people; a repeat says which attempt it is. */
+    val weekLabel: String get() = attemptLabel(weekName, attempt)
+}
+
+/** Sanity limit for the attempts at one week; it also bounds what a damaged file can ask for. */
+const val MAX_WEEK_ATTEMPTS = 99
+
+/** [week] as it is named on every screen: only a repeat, from the second attempt on, says which one it is. */
+fun attemptLabel(week: String, attempt: Int): String = if (attempt > 1) "$week · intento $attempt" else week
 
 @Serializable
 data class PreviousWorkSet(
