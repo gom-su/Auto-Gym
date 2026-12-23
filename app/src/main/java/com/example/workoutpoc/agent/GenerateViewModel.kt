@@ -3,6 +3,7 @@ package com.example.workoutpoc.agent
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.exchange.ExchangeCodec
 import com.example.workoutpoc.exchange.ExchangeType
 import com.example.workoutpoc.exchange.WeekProposal
 import com.example.workoutpoc.exchange.localExchange
@@ -139,7 +140,7 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
         mutableUi.value = mutableUi.value.copy(savedWeek = null, savedImportId = null, savedDigest = null, savedPlan = null, questions = null)
         val key = app.apiKey.key() ?: throw AgentException("Guarda primero tu llave API de Claude.")
         // Building and encoding the whole history is kept off the main thread.
-        val (data, defaultJson) = withContext(Dispatchers.Default) { app.localExchange(ExchangeType.TrainingContext).let { it to WeekPrompts.compact.encodeToString(it) } }
+        val (data, defaultJson) = withContext(Dispatchers.Default) { app.localExchange(ExchangeType.TrainingContext).let { it to ExchangeCodec.compact.encodeToString(it) } }
         val context = data.context!!
         app.weekAnnotations.restore()
         val annotations = app.weekAnnotations.annotations.value
@@ -153,7 +154,7 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
                 val program = context.programs.find { it.id == regenerates.first }
                 PlanOutlines.regenerationBrief(outline, program, context.history.sessions, regenerates.second, weekProgress(program, states, annotations))
             }
-        val contextJson = if (regenerates == null) defaultJson else WeekPrompts.compact.encodeToString(context.copy(nextWeeks = listOf(brief)))
+        val contextJson = if (regenerates == null) defaultJson else ExchangeCodec.compact.encodeToString(context.copy(nextWeeks = listOf(brief)))
         // Another version of a week is never a new plan, even when the cycle ended meanwhile.
         val newCycle = regenerates == null && previous == null && HomePlanner.summary(context.programs, context.outlines, states, annotations).cycleComplete
         if (!newCycle && previous == null && brief.status == BriefStatus.CYCLE_COMPLETE)

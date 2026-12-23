@@ -15,6 +15,8 @@ class UiToneTest {
             "JSON incompatible: revisa los campos, tipos y valores del formato de programa v1.",
             "El archivo no es UTF-8 válido.",
             "El archivo supera 1 MiB.",
+            "Tu historial supera 1 MiB, lo máximo que se puede enviar al agente. Guarda un respaldo en Ajustes y borra tus sesiones o planes más antiguos.",
+            "Tu historial es demasiado largo para el portapapeles. Usa Exportar archivo JSON.",
             "Envío firmado rechazado: firma no válida. No se guardó nada.",
             "Ya existe un programa con ID 'x' y contenido diferente. No se guardará nada.",
         ).forEach { assertEquals(it, Tone.Error, toneOf(it)) }

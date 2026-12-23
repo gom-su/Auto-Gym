@@ -12,7 +12,7 @@ class ExchangeVersionTest {
     @Test fun `packages written by this app carry the current schema version`() {
         assertEquals(2, ExchangeCodec.SCHEMA_VERSION)
         val written = ExchangeCodec.encode(ExchangeCodec.decode(v1).copy(schemaVersion = ExchangeCodec.SCHEMA_VERSION))
-        assertTrue(written.contains("\"schemaVersion\": 2"))
+        assertTrue(written.contains("\"schemaVersion\":2"))
     }
 
     @Test fun `v1 packages stay readable`() {

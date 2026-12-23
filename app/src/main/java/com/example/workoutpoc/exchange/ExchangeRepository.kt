@@ -15,14 +15,15 @@ object ExchangeArchiveSerializer : Serializer<ExchangeArchive> {
     fun validate(value: ExchangeArchive) {
         if (value.schemaVersion != 1 || value.packages.map { it.importId }.distinct().size != value.packages.size)
             throw ProgramValidationException("Archivo de intercambios incompatible o con IDs duplicados.")
-        value.packages.forEach { ExchangeCodec.encode(it) }
+        // Size is checked when a package enters the archive. Here it would make every saved package unreadable for one that grew.
+        value.packages.forEach(ExchangeCodec::validate)
     }
     override suspend fun readFrom(input: InputStream): ExchangeArchive = try {
         ExchangeCodec.json.decodeFromString<ExchangeArchive>(input.readBytes().decodeToString(throwOnInvalidSequence = true)).also(::validate)
     } catch (e: IllegalArgumentException) { throw CorruptionException("No se pudo recuperar el archivo de intercambios. Se conserva sin reemplazar.", e) }
     override suspend fun writeTo(t: ExchangeArchive, output: OutputStream) {
         validate(t)
-        output.write(ExchangeCodec.json.encodeToString(t).toByteArray(Charsets.UTF_8))
+        output.write(ExchangeCodec.compact.encodeToString(t).toByteArray(Charsets.UTF_8))
     }
 }
 class ExchangeRepository(private val store: DataStore<ExchangeArchive>) {

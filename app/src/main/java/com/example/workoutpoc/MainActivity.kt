@@ -465,20 +465,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Reads at most 1 MiB of strict UTF-8, the limit every review screen enforces. */
-    private fun readImport(uri: Uri): String = contentResolver.openInputStream(uri)?.use { input ->
-        val output = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (output.size() <= ExchangeCodec.MAX_BYTES) {
-            val count = input.read(buffer, 0, minOf(buffer.size, ExchangeCodec.MAX_BYTES + 1 - output.size()))
-            if (count == -1) break
-            output.write(buffer, 0, count)
-        }
-        val bytes = output.toByteArray()
-        if (bytes.size > ExchangeCodec.MAX_BYTES) throw ProgramValidationException("El archivo supera 1 MiB.")
-        try { bytes.decodeToString(throwOnInvalidSequence = true) }
-        catch (_: Exception) { throw ProgramValidationException("El archivo debe estar codificado en UTF-8.") }
-    } ?: throw ProgramValidationException("No se pudo abrir el archivo seleccionado.")
+    /** Interchange has the largest limit of the review screens; programs and Markdown weeks check their own afterwards. */
+    private fun readImport(uri: Uri): String = contentResolver.openInputStream(uri)?.use(ExchangeCodec::readText)
+        ?: throw ProgramValidationException("No se pudo abrir el archivo seleccionado.")
 
     /** Sends imported text to the review that can read it; that screen validates it fully before anything is saved. */
     private fun routeImport(text: String) {

@@ -7,7 +7,6 @@ import com.example.workoutpoc.planning.BriefStatus
 import com.example.workoutpoc.planning.NextWeekBrief
 import com.example.workoutpoc.planning.ProgramValidationException
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.util.UUID
 
@@ -26,8 +25,6 @@ object WeekPrompts {
     const val SOURCE = "Claude en la app"
     /** Longest text the person can send: a note, feedback or an answer. What the app adds to it is always sent whole. */
     const val MAX_NOTE = 2000
-    /** The same content as an export, without the indentation: about half the tokens. */
-    val compact = Json(ExchangeCodec.json) { prettyPrint = false }
 
     /** The person's words as they are sent; null when there are none. */
     fun note(raw: String?): String? = raw?.trim()?.take(MAX_NOTE)?.ifBlank { null }
@@ -67,7 +64,7 @@ object WeekPrompts {
             else "Regenera completa la semana que indica nextWeeks: ya está guardada con el ID $replaces. Conserva ese ID de semana; la app la reemplaza al aprobar la propuesta.\n")
         append("Fecha de hoy: $today.\n")
         note(note)?.let { append(if (previous == null) "\nNota de la persona para esta semana:\n$it\n" else "\nFeedback de la persona sobre la versión anterior:\n$it\n") }
-        previous?.let { append("\nVersión anterior, a corregir (no la copies si el feedback pide cambios):\n<version_anterior>\n${compact.encodeToString(it)}\n</version_anterior>\n") }
+        previous?.let { append("\nVersión anterior, a corregir (no la copies si el feedback pide cambios):\n<version_anterior>\n${ExchangeCodec.compact.encodeToString(it)}\n</version_anterior>\n") }
         append("\nContexto exportado de Auto-Gym (TrainingContext v1):\n<contexto>\n$contextJson\n</contexto>")
     }
 

@@ -31,7 +31,35 @@ Legacy demo uses integer tenths of kilograms and preserves *all* original snapsh
 - an older app refuses a package that carries them, as any unknown field, and saves nothing: update the app;
 - the MCP server passes contexts through, so an older one still returns the attempts. It only lacks the explanation in the tool description.
 
-Strict policy: unknown fields, enum values, types, versions or missing required fields are rejected before saving; no unsupported fields are silently discarded. Input/output is limited to 1,048,576 UTF-8 bytes per package. Malformed UTF-8 files are rejected. Future versions require an explicit migration. Null and omitted *optional* fields have the same semantic meaning; whitespace, key order and omission style are not preserved. This is semantic round-trip compatibility, not byte-for-byte formatting preservation.
+Strict policy: unknown fields, enum values, types, versions or missing required fields are rejected before saving; no unsupported fields are silently discarded. Packages have a [size limit](#size-limit). Malformed UTF-8 files are rejected. Future versions require an explicit migration. Null and omitted *optional* fields have the same semantic meaning; whitespace, key order and omission style are not preserved. This is semantic round-trip compatibility, not byte-for-byte formatting preservation.
+
+## Size limit
+
+A package holds at most 1,048,576 bytes (1 MiB) of **content**: its UTF-8 JSON without the whitespace between tokens. That is the text the app sends to Claude, exports, copies and stores, so indentation does not count. The app (`ExchangeCodec.contentBytes`) and the [MCP server](MCP_SERVER.md) (`content_bytes`) measure it the same way and take the same packages.
+
+- **Exports are compact.** The review on screen stays indented. A file the app writes is never over 1 MiB as it is, so an MCP server from before this rule reads it too.
+- **Text read** from a file or pasted can take up to 8 MiB with its whitespace. An indented long history is about four times its content, and it is still the same package if another tool indented it. The content is measured before anything is parsed, so what reaches the parser never has more than 1 MiB of it.
+- **Optional fields count.** The app writes them out when it saves, so a hand-written package that omits them and is within a few bytes of the limit can be refused at the import.
+- **Signed envelopes** are measured whole, with the package inside as a string.
+- **Saved packages** are measured when they enter the archive, not when it is opened: one of them can never make the archive unreadable. Archives written with indentation still load.
+- **The clipboard** can have a lower limit of its own, set by Android. If it refuses a long history, the app says to export the file. On an API 36 emulator it took a context of about 0.9 MiB (21 weeks of 100 sets).
+
+If the history itself is over the limit, preparing the context or generating a week stops, nothing changes, and the message says what to do: save a [full backup](FULL_BACKUP.md) and delete the oldest sessions or plans.
+
+### How much history fits
+
+Measured with synthetic data (`LongHistory` in the unit tests: four days a week, IDs and dates in the app's own format, weekly measurements, one program and plan per 12 weeks). Tokens are an estimate, not a count: from 2.5 characters per token, the figure Anthropic gives for this model's tokenizer, to 2, because IDs and dates are denser than prose.
+
+| Sets per week | Weeks | Content | Estimated tokens | Fits in 1 MiB |
+| ---: | ---: | ---: | ---: | --- |
+| 60 | 12 | 362 KiB | 150,000–185,000 | yes |
+| 60 | 26 | 789 KiB | 325,000–405,000 | yes |
+| 60 | 52 | 1,570 KiB | 640,000–805,000 | no |
+| 100 | 12 | 572 KiB | 235,000–295,000 | yes |
+| 100 | 26 | 1,245 KiB | 510,000–640,000 | no |
+| 100 | 52 | 2,481 KiB | 1,015,000–1,270,000 | no |
+
+The model the app calls reads 1,000,000 tokens, answer included, and the API takes requests of up to 128 MB ([model](https://platform.claude.com/docs/en/models/sonnet-5-6/overview), [request limits](https://platform.claude.com/docs/en/api/overview#request-size-limits), checked on 2026-12-23). A package of 1 MiB is about 420,000–525,000 tokens, so this limit is always reached before the model's.
 
 ## Storage, privacy and identity
 
