@@ -44,8 +44,8 @@ It says nothing in these cases rather than guess:
 
 ## Limits
 
-- Turning the screen off with the power button while it vibrates silences it, like any app's vibration; the rest stays open and it does not start again (also from the code).
-- An incoming call takes the vibrator over, and the rest's vibration does not come back after it (from Android's code, not tried).
+- Turning the screen off with the power button while it vibrates silences it, like any app's vibration; the rest stays open and it does not start again. With the screen already off, it vibrates.
+- An incoming call takes the vibrator over, and the rest's vibration does not come back after it.
 - There is no wake lock or exact alarm: on a sleeping phone the vibration can come late (see the [README](../README.md#experiment-limitations)).
 
 ## Verification
@@ -54,6 +54,7 @@ It says nothing in these cases rather than guess:
 
 - The previous build in silent mode, in both Do Not Disturb modes that allow alarms and in total silence: `ignored_for_ringer_mode` or `ignored_app_ops`.
 - The current build: every row of the table except "No vibrator", continuing with **OK** each time.
-- `RestAlertDeviceTest` passed for Do Not Disturb, every way to stop it in silent mode, the unreadable alarm setting and the request used before Android 13 (sent to the same Android 16 phone). Its cases for all ringer modes in a row, the screen off and the notice needed corrections and are still to be run again.
+- `RestAlertDeviceTest`, 7 of 7 in two runs in a row: ringer modes, Do Not Disturb modes, the screen off, every way to stop it, the notice said once, the unreadable alarm setting, and the request used before Android 13 (sent to the same Android 16 phone).
+- By hand: the notice in light and dark themes and with font scale 1.3, both settings pages it opens, the power button and an incoming call.
 
 Not checked: a physical phone, any Samsung device, and Android versions other than 16.

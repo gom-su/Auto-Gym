@@ -23,6 +23,7 @@ Reglas:
 - La base de carga (`basis`: por mano, total, carga adicional, ajuste de máquina) es independiente de la unidad.
 - Al guardar con unidad distinta de la prescrita se conserva el objetivo prescrito y se registra `recordedUnit`.
 - Los valores se guardan en décimas de la unidad registrada. No se convierte kg↔lb al guardar.
+- Una propuesta que pasa un ejercicio entre kg y lb a su unidad preferida, con la misma base, no se bloquea ni se avisa. El límite de subida de carga y la marca de sube o baja comparan el peso real (1 lb = 0,45359237 kg); el valor convertido no se guarda ni se muestra. Cualquier otro cambio de unidad o de base sigue la regla configurada (bloquea por defecto).
 - Aceptación: serie prescrita en kg que se registra en lb → la siguiente propuesta de ese `exerciseId` prescribe en lb; otros ejercicios conservan su unidad.
 
 ## 3. Tipo de serie

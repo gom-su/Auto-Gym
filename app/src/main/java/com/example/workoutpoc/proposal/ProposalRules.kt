@@ -100,12 +100,14 @@ object ProposalRules {
     /**
      * Evaluates [proposal] against the saved [library]. Comparisons use the base week: with an activated plan, the week
      * before in the plan; without one, the week before in the target block. [knownExerciseIds] are IDs seen in programs,
-     * history or the catalog.
+     * history or the catalog. [preferredUnits] is the unit the catalog keeps for each exercise, kg or lb: a week that
+     * passes to it does what the person asked for, so only the size of the load is checked.
      */
     fun evaluate(proposal: WeekProposal, library: ProgramLibrary, knownExerciseIds: Set<String>, settings: RuleSettings,
                  outline: PlanOutline? = null, sessions: List<SessionResult> = emptyList(),
                  /** The user asked to replace the saved week; [replacedRecords] is what its approval deletes, in all its attempts. */
-                 replacing: Boolean = false, replacedRecords: Int = 0, replacedAttempts: Int = 1): ProposalEvaluation {
+                 replacing: Boolean = false, replacedRecords: Int = 0, replacedAttempts: Int = 1,
+                 preferredUnits: Map<String, LoadUnit> = emptyMap()): ProposalEvaluation {
         val issues = mutableListOf<ValidationIssue>()
         fun add(issue: ValidationIssue) { if (issue.severity != Severity.OFF) issues += issue }
         fun add(code: String, severity: Severity, message: String, plain: String) = add(ValidationIssue(code, severity, message, plain))
@@ -248,18 +250,33 @@ object ProposalRules {
                     if (pct > settings.maxSetIncreasePercent) add("SET_INCREASE", settings.setIncrease, "${p.name}: +$pct % de series (máximo ${settings.maxSetIncreasePercent} %).",
                         "Las series suben $pct\u00A0% (${b.sets} → ${p.sets}) y tu límite es ${settings.maxSetIncreasePercent}\u00A0%.", id, p.name)
                 }
-                if (b.loads.isNotEmpty() && p.loads.isNotEmpty() && b.loads.keys != p.loads.keys)
-                    add("UNIT_CHANGE", settings.unitChange, "${p.name}: cambia unidad o base de carga (${b.loads.keys.label()} → ${p.loads.keys.label()}); las cargas no son comparables.",
-                        "La carga pasa de ${b.loads.keys.plainLabel()} a ${p.loads.keys.plainLabel()}: no se puede comparar con la semana anterior.", id, p.name)
-                p.loads.forEach { (key, value) ->
+                if (b.loads.isNotEmpty() && p.loads.isNotEmpty() && b.loads.keys != p.loads.keys) {
+                    val labels = "${b.loads.keys.label()} → ${p.loads.keys.label()}"
+                    val plain = "La carga pasa de ${b.loads.keys.plainLabel()} a ${p.loads.keys.plainLabel()}"
+                    val unit = switchedUnit(b.loads, p.loads); val preferred = preferredUnits[id]
+                    if (unit == null) add("UNIT_CHANGE", settings.unitChange, "${p.name}: cambia unidad o base de carga ($labels); las cargas no son comparables.",
+                        "$plain: no se puede comparar con la semana anterior.", id, p.name)
+                    // Between kg and lb the loads are compared below: only the unit can be wrong, and not when it is the person's.
+                    else if (unit != preferred) add("UNIT_CHANGE", settings.unitChange,
+                        "${p.name}: cambia la unidad de carga ($labels) a una que no es la preferida del ejercicio; usa ${preferred ?: b.loads.keys.label()}.",
+                        "$plain, que no es la unidad que usas en este ejercicio.", id, p.name)
+                }
+                fun checkIncrease(percent: Double, exact: String, plain: String = "") {
+                    val pct = percent.roundToInt()
+                    if (pct > settings.maxLoadIncreasePercent) add("LOAD_INCREASE", settings.loadIncrease,
+                        "${p.name}: carga +$pct % ($exact; máximo ${settings.maxLoadIncreasePercent} %).",
+                        "La carga sube $pct\u00A0%$plain y tu límite es ${settings.maxLoadIncreasePercent}\u00A0%.", id, p.name)
+                }
+                val switches = unitSwitches(b.loads, p.loads)
+                p.loads.filterKeys { key -> switches.none { it.covers(key) } }.forEach { (key, value) ->
                     val old = b.loads[key] ?: return@forEach
                     if (old != value) differences += "${p.name}: carga máxima ${old.fmt()} → ${value.fmt()} ${key.first} ${key.second}."
-                    if (old > 0 && value > old) {
-                        val pct = ((value - old) * 100 / old).roundToInt()
-                        if (pct > settings.maxLoadIncreasePercent) add("LOAD_INCREASE", settings.loadIncrease,
-                            "${p.name}: carga +$pct % (${old.fmt()} → ${value.fmt()} ${key.first}; máximo ${settings.maxLoadIncreasePercent} %).",
-                            "La carga sube $pct\u00A0% y tu límite es ${settings.maxLoadIncreasePercent}\u00A0%.", id, p.name)
-                    }
+                    if (old > 0) checkIncrease((value - old) * 100 / old, "${old.fmt()} → ${value.fmt()} ${key.first}")
+                }
+                switches.forEach { s ->
+                    if (s.from != s.to) differences += "${p.name}: carga máxima ${s.from.value.fmt()} ${s.from.unit} ${s.from.basis} → ${s.to.value.fmt()} ${s.to.unit} ${s.to.basis}."
+                    if (s.from.value > 0) checkIncrease(s.increasePercent, "${s.from.value.fmt()} ${s.from.unit} → ${s.to.value.fmt()} ${s.to.unit}, comparadas en kg",
+                        " (${loadText(s.from)} → ${loadText(s.to)})")
                 }
             }
             if (differences.isEmpty()) differences += "Sin cambios respecto a ${base.name}."
