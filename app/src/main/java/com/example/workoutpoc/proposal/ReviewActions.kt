@@ -90,7 +90,7 @@ internal fun FeedbackBar(text: TextFieldValue, onText: (TextFieldValue) -> Unit,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
         SupportingText(when {
             busyElsewhere -> "El agente tiene otra semana en curso. Termínala o cancélala en Generar siguiente semana."
-            replacesSaved -> "Claude recibe tu historial y tu feedback, y propone otra versión. Al aprobarla reemplaza la semana guardada y borra sus registros. Se cobra a tu cuenta de la API."
+            replacesSaved -> "Claude recibe tu historial y tu feedback, y propone otra versión. Al aprobarla reemplaza la semana guardada y borra todos sus registros. Se cobra a tu cuenta de la API."
             else -> "Claude recibe tu historial y tu feedback, y propone otra versión. Esta se conserva hasta que llegue la nueva. Se cobra a tu cuenta de la API."
         }, small = true)
         TwoActions({ Other("Cancelar", onCancel, it) }) { Main("Regenerar semana", onSend, it, enabled && !busyElsewhere && text.text.isNotBlank()) }

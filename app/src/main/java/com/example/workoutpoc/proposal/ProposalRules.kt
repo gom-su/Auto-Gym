@@ -104,8 +104,8 @@ object ProposalRules {
      */
     fun evaluate(proposal: WeekProposal, library: ProgramLibrary, knownExerciseIds: Set<String>, settings: RuleSettings,
                  outline: PlanOutline? = null, sessions: List<SessionResult> = emptyList(),
-                 /** The user asked to replace the saved week; [replacedRecords] is what its approval deletes. */
-                 replacing: Boolean = false, replacedRecords: Int = 0): ProposalEvaluation {
+                 /** The user asked to replace the saved week; [replacedRecords] is what its approval deletes, in all its attempts. */
+                 replacing: Boolean = false, replacedRecords: Int = 0, replacedAttempts: Int = 1): ProposalEvaluation {
         val issues = mutableListOf<ValidationIssue>()
         fun add(issue: ValidationIssue) { if (issue.severity != Severity.OFF) issues += issue }
         fun add(code: String, severity: Severity, message: String, plain: String) = add(ValidationIssue(code, severity, message, plain))
@@ -134,10 +134,15 @@ object ProposalRules {
                         "Solo se puede reemplazar la última semana de un bloque, y ya hay semanas posteriores a ${existing.name}.")
                 }
                 else if (existing != null && replacing && block?.weeks?.any { it.id == week.id } == true) {
+                    val repeated = replacedAttempts > 1
                     add("WEEK_REPLACEMENT", Severity.WARNING,
-                        "Reemplaza la semana ${existing.name} (${week.id}) de este bloque y borra $replacedRecords sesión(es) registrada(s) de esa semana. Esta acción no se puede deshacer.",
-                        "Reemplaza ${existing.name}" + (when (replacedRecords) { 0 -> ", que no tiene sesiones registradas."
-                            1 -> " y borra su sesión registrada."; else -> " y borra sus $replacedRecords sesiones registradas." }) + " No se puede deshacer.")
+                        "Reemplaza la semana ${existing.name} (${week.id}) de este bloque y borra $replacedRecords sesión(es) registrada(s) de esa semana" +
+                            (if (repeated) ", de sus $replacedAttempts intentos" else "") + ". Esta acción no se puede deshacer.",
+                        "Reemplaza ${existing.name}" + (when (replacedRecords) {
+                            0 -> if (repeated) ", que no tiene sesiones registradas en ninguno de sus $replacedAttempts intentos." else ", que no tiene sesiones registradas."
+                            1 -> if (repeated) " y borra la única sesión registrada en sus $replacedAttempts intentos." else " y borra su sesión registrada."
+                            else -> if (repeated) " y borra las $replacedRecords sesiones registradas en sus $replacedAttempts intentos." else " y borra sus $replacedRecords sesiones registradas."
+                        }) + " No se puede deshacer.")
                     differences += "Sustituye la semana ${existing.name} guardada."
                     val applied = appliedReplacement(proposal, program!!)
                     try { ProgramCodec.validate(applied) } catch (e: ProgramValidationException) {

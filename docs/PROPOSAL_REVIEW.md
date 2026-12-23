@@ -177,4 +177,4 @@ Physical-device testing was not performed.
 ## Límites conocidos del reemplazo de semana
 
 - **Atomicidad:** aprobar un reemplazo escribe primero el programa y después borra los registros de la semana en el historial y en la sesión actual. Son almacenes distintos en disco y no hay una transacción común. Si la app se cierra entre ambas escrituras, puede quedar la semana nueva con registros antiguos. Si el borrado falla sin cerrarse la app, el programa anterior se restaura.
-- **Mitigación actual:** la revisión muestra cuántas sesiones se borrarán, y la confirmación es explícita. Un diario de recuperación queda como mejora futura.
+- **Mitigación actual:** la revisión muestra cuántas sesiones se borrarán y, si la semana se repitió, de cuántos intentos son, y la confirmación es explícita. Un diario de recuperación queda como mejora futura.

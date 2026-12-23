@@ -80,7 +80,9 @@ class ProposalRepository(
     private val outlines: suspend () -> List<com.example.workoutpoc.planning.PlanOutline> = { emptyList() },
     /** Recorded sessions of one saved week, and the deletion an approved replacement performs (contract §2). */
     private val weekRecords: suspend (programId: String, weekId: String) -> Int = { _, _ -> 0 },
-    private val deleteWeekRecords: suspend (programId: String, weekId: String) -> Int = { _, _ -> 0 }
+    private val deleteWeekRecords: suspend (programId: String, weekId: String) -> Int = { _, _ -> 0 },
+    /** Times that week was started, 1 unless it was repeated: the replacement deletes the records of all of them. */
+    private val weekAttempts: suspend (programId: String, weekId: String) -> Int = { _, _ -> 1 }
 ) {
     private val mutex = Mutex()
     private val mutableState = MutableStateFlow(ProposalState())
@@ -113,7 +115,8 @@ class ProposalRepository(
         val states = sessions()
         val proposal = pkg.proposal!!
         val replacedRecords = if (replacing) weekRecords(proposal.programId, proposal.week.id) else 0
-        val base = applyRules(proposal, states, replacing, replacedRecords)
+        val replacedAttempts = if (replacing) weekAttempts(proposal.programId, proposal.week.id) else 1
+        val base = applyRules(proposal, states, replacing, replacedRecords, replacedAttempts)
         val explanations = ProposalExplain.explain(base.proposal, base.base, states)
         val unexplained = if (rules.unexplainedChange == Severity.OFF) emptyList() else explanations.filter { it.reason == null }.map {
             ValidationIssue("UNEXPLAINED_CHANGE", rules.unexplainedChange, "${it.kind.label} sin motivo específico del agente: ${it.summary}",
@@ -133,10 +136,10 @@ class ProposalRepository(
     }
 
     private suspend fun applyRules(proposal: com.example.workoutpoc.exchange.WeekProposal, states: List<com.example.workoutpoc.domain.WorkoutState>,
-                                   replacing: Boolean = false, replacedRecords: Int = 0) =
+                                   replacing: Boolean = false, replacedRecords: Int = 0, replacedAttempts: Int = 1) =
         ProposalRules.evaluate(proposal, programs.library.value, knownExerciseIds(), mutableState.value.rules,
             outlines().find { it.programId == proposal.programId }, states.distinctBy { it.sessionId }.mapNotNull { it.toSessionResult() },
-            replacing, replacedRecords)
+            replacing, replacedRecords, replacedAttempts)
 
     fun decisionFor(importId: String): ProposalDecision? = mutableState.value.decisions.find { it.importId == importId }
 
