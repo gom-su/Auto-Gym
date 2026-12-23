@@ -324,6 +324,18 @@ class WorkoutRepository(
         removed.size to removed
     }
 
+    /**
+     * Deletes one recorded session: its archived copy and, when it is still loaded after finishing, the current one, so
+     * a later archive cannot bring it back. Refused while it is in progress. Returns false when it no longer exists.
+     */
+    suspend fun deleteSession(sessionId: String): Boolean = mutex.withLock {
+        loadLocked()
+        val current = mutableState.value
+        val currentMatches = current.sessionId == sessionId
+        check(!currentMatches || !current.phase.inProgress) { "Esta sesión está en curso. Termínala antes de borrarla." }
+        deleteRecordsLocked(currentMatches) { it.sessionId == sessionId }.isNotEmpty()
+    }
+
     private suspend fun deleteRecordsLocked(
         currentMatches: Boolean,
         matches: (WorkoutState) -> Boolean

@@ -28,6 +28,8 @@
 | `notes` | Set notes, or cardio notes on cardio rows |
 | `cardio_modality`, `duration_seconds`, `distance`, `distance_unit` | Cardio entry fields as entered |
 
+A deleted session is not in later exports; files already saved do not change ([deleting a session](SESSION_DELETION.md)).
+
 The CSV is a one-way export for spreadsheets and backups; it is not an interchange format and cannot be imported back. For agent interchange use the versioned JSON exchange.
 
 Verified by `HistoryTest` (unit) and `HistoryDeviceTest.csv_export_writes_the_recorded_sets_through_the_save_dialog` (API 36 emulator).
