@@ -41,6 +41,21 @@ data class PanelSnapshot(
     val controls: List<PanelControl> = emptyList(),
     val summaryPages: Int = 0,
     val watch: WatchWorkout? = null,
+    val change: PanelChange? = null,
+)
+
+/**
+ * What changes in the next step (during a rest) or in the set on screen; null when nothing does. An older watch ignores
+ * it and shows [PanelSnapshot.notice]; an older phone does not send it.
+ */
+@Serializable
+data class PanelChange(
+    /** Another exercise or cardio, which the watch shows apart from a new load or number of repetitions. */
+    val newStep: Boolean = false,
+    /** The phone's words for it, such as "Cambia el ejercicio". */
+    val label: String = "",
+    val loadDelta: String? = null,
+    val repsDelta: String? = null,
 )
 
 @Serializable

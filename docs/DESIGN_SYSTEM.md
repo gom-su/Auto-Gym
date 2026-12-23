@@ -36,11 +36,39 @@ All Compose screens share one theme and one small component set, in `app/src/mai
 - **Scroll position.** Each detail (a session, an exercise, a proposal, an exchange or migration review) opens at its top; going back to the list restores where the list was. In Plan, opening a program, week or day brings it to the top, just below the tool grid.
 - **Hoy.** One card says what to do now: the running session, or the next day with **Entrenar**. Day status in the week strip is spelled out (Hecho, Parcial, Siguiente…), never colour alone. Pendiente only appears when something waits. What was not trained in the app is settled with quiet text actions that never compete with **Entrenar**: cardio without the timer (in the card), one day not performed and **Cerrar semana** (under the strip). When the week has more than one action (**Repetir semana**, **Cancelar la repetición**, **Cerrar semana**) they go in one quiet **Opciones** menu instead of more lines. Only closing and repeating the week ask first; every one of them reports in the pinned status with **Deshacer** (`AppScreen(message, messageAction)`).
 - **Session screen.** Before a session, the two logging modes are the main calls to action, the default one from Ajustes first. During a set, they shrink into a compact switch so the set card, including **Completar serie**, fits above the fold. Rest is shown as a countdown ring that animates between ticks.
+- **What changes next.** See [Change notices](#change-notices).
 - **Choices.** Use `SegmentedChoice` when exactly one short option applies and the options fit on one line; use `ChoiceChip` otherwise.
 - **Destructive actions.** Deleting a session, deleting a body measurement visit and resetting a demo with recorded sets ask for confirmation and say what will be lost. Closing a planned session needs no confirmation because its sets are archived first. The action sits at the end of the detail, in red and away from the editing ones; when it is not available (a session in progress), a line in its place says why.
 - **Editing a past session.** The editor takes the whole screen instead of a dialog. The date is picked from a calendar. Sets are grouped by exercise, one line each; tapping a set (there or in the session detail) opens only that set's fields: state, unit, load and repetitions as a typed number with − / + beside it, RIR and notes. Changed sets carry a "Modificada" pill and can be restored one by one. **Guardar cambios** and **Cancelar** stay pinned at the bottom with a count of what changed; saving with a problem opens the first set to fix, and leaving with unsaved changes asks first.
 - **Forms.** Numeric fields open a number keyboard. Fields state their valid range and explain why a save button is disabled when that is not obvious. A form that is filled in one go (**Nueva medición**) has one line per value, opens with the keyboard on the first one, starts each field selected so typing replaces the previous value, and keeps its only save button above the keyboard. Values carried over from an earlier record are muted until the user types over or accepts them, and saving asks about the rest.
 - **Accessibility.** Touch targets are at least 48 dp. Steppers announce their new value and their − / + buttons have descriptive labels. Charts carry a content description listing their points. Status is never shown by color alone: pills have text and selected chips have a check mark.
+
+## Change notices
+
+While training, the user has to notice what is different in the next set without reading a list. There are two levels, and a set that repeats has none. `seriesNotice()` (`presentation/WorkoutSurfaceModel.kt`) decides the level and holds every text, so all surfaces say the same.
+
+| Level | When | Look | Words |
+|---|---|---|---|
+| **Another step** | another exercise, or cardio | the only tinted block: icon, label and the name in the largest type, then set, load × reps, and equipment with its setup | during the rest **Cambia el ejercicio** or **Cambia a cardio**; on its first set **Otro ejercicio** |
+| **Another value** | load or repetitions of the same exercise | an accent on that value only: the new value, and the difference below it or beside it | `+5 kg`, `−2 reps`; another unit or basis is named, not subtracted: `ahora en lb`, `ahora por mano` |
+| **Nothing** | the set repeats | the rest shows a muted line with the next set; the set itself shows nothing | **Siguiente: Trabajo 2/3** |
+
+- **Moments.** The first level appears in the rest, when there is something to prepare, and again as the heading of the first set. It goes when that set is done. The first set of a session has no notice.
+- **No old value.** Show what to use and, second, the difference: never the old value struck out or an arrow between two values. Loads of two different exercises are not compared.
+- **Differences** are from the last completed set of the exercise, so they follow the − / + buttons and disappear at the same value.
+- **Restraint.** One accent color, no red, no blinking, no dialog and no extra tap. The block enters once (260 ms, fade and a short rise), not when the panel is reopened, and without motion when Android's animations are off. There is no vibration: in a session it only means that the rest is over.
+- **Accessibility.** Color is never the only sign: the first level has an icon and a label, the second a sign or a word. Screen readers hear one sentence per change ("Cambia el ejercicio: …") from a polite live region whose description does not contain the clock, and "5 kg más que la serie anterior" instead of `+5 kg`.
+
+| Surface | Another step | Another value |
+|---|---|---|
+| Floating panel | tinted card; on the first set it replaces the title | under the value |
+| Bubble | badge on its corner (⇄, or a runner for cardio) and the same words in its description | – |
+| Notification, expanded | block with the accent label; it replaces the title on the first set | after or under the value |
+| Notification, collapsed | the icon and the next name in place of "Descanso"; the buttons do not change | – |
+| Session screen | tinted card | beside the label in the stepper, so the buttons do not move |
+| Watch | accent label over the name | in place of the unit under the value |
+
+The watch receives the level and the differences in `PanelSnapshot.change`. It is optional: an older watch shows `notice`, which has the same words as plain text, and a newer watch falls back to it with an older phone.
 
 ## Native surfaces
 

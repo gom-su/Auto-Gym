@@ -1,0 +1,5 @@
+<!-- Corner badge of the collapsed bubble while the exercise changes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="22dp" android:height="22dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#18221C" android:strokeColor="#B4EE80" android:strokeWidth="1.5" android:pathData="M12,1a11,11 0 1,0 0,22a11,11 0 1,0 0,-22z"/>
+    <group android:scaleX="0.7" android:scaleY="0.7" android:pivotX="12" android:pivotY="12"><path android:fillColor="#B4EE80" android:pathData="M6.99,11L3,15l3.99,4v-3H14v-2H6.99v-3zM21,9l-3.99,-4v3H10v2h7.01v3L21,9z"/></group>
+</vector>

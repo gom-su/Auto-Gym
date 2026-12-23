@@ -11,8 +11,8 @@ Many phones show lock-screen notifications collapsed, so the collapsed row alone
 | Work set without RIR | the five RIR values | tap one to choose it | yes |
 | Set ready | exercise, set, load × reps | **Completar**, with the RIR (or "aproximación") that will be recorded | yes |
 | Set without repetitions | the same | "Faltan las reps", not a button: they are entered in the expanded view | yes |
-| Rest | countdown | **Saltar** | yes |
-| Rest over | negative time | **OK** | yes |
+| Rest | countdown; when the exercise changes or cardio follows, also an icon and its name | **Saltar** | yes |
+| Rest over | negative time, with the same icon and name | **OK** | yes |
 | Machine wait | elapsed time | **Terminar espera** | yes |
 | Cardio | countdown | **Terminar cardio** | yes |
 | Paused | what was left, stopped | **Reanudar** | – |
