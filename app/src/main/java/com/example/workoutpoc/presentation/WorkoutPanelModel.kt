@@ -20,6 +20,7 @@ import com.example.workoutpoc.domain.openMachineWait
 import com.example.workoutpoc.domain.openRestSegment
 import com.example.workoutpoc.domain.plannedCardioComplete
 import com.example.workoutpoc.domain.postponeTarget
+import com.example.workoutpoc.domain.realUnit
 import com.example.workoutpoc.domain.restSignedBalance
 import com.example.workoutpoc.domain.rirLabel
 import com.example.workoutpoc.wearprotocol.PanelAction
@@ -129,10 +130,10 @@ internal fun WorkoutState.panelSnapshot(
         watch = WatchWorkout(
             activeSet = set?.takeIf { mode == PanelMode.SET }?.watchSet(index, values),
             lastSet = records.lastOrNull { it.status == SetStatus.COMPLETED }?.let { record ->
-                plan.getOrNull(record.index)?.watchSet(
-                    record.index, record.values, record.recordedUnit,
-                    editable = planned && record.revisions.size < MAX_SET_REVISIONS,
-                )
+                plan.getOrNull(record.index)?.let { step ->
+                    step.watchSet(record.index, record.values, record.realUnit(step.unit),
+                        editable = planned && record.revisions.size < MAX_SET_REVISIONS)
+                }
             },
             nextTitle = if (mode == PanelMode.REST) nextCardio?.modality ?: plan.getOrNull(index + 1)?.exercise else null,
             nextDetail = if (mode == PanelMode.REST) {
@@ -148,12 +149,12 @@ internal fun WorkoutState.panelSnapshot(
     )
 }
 
-private fun PlannedSet.watchSet(index: Int, values: SetValues, recordedUnit: WeightUnit? = null,
+private fun PlannedSet.watchSet(index: Int, values: SetValues, valuesUnit: WeightUnit = unit,
                                 editable: Boolean = false): WatchSet =
     WatchSet(
         index, exercise, number, total, setType.surfaceLabel(),
         WatchSetValues(values.weightTenths, values.reps, values.rir),
-        WatchLoadUnit.valueOf((recordedUnit ?: unit).name), weightStepTenths, maxWeightTenths, maxReps,
+        WatchLoadUnit.valueOf(valuesUnit.name), weightStepTenths, maxTenthsIn(valuesUnit), maxReps,
         setType == SetType.WORK, editable,
     )
 

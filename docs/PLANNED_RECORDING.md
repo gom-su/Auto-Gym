@@ -27,12 +27,21 @@ Planned sessions support deviations. The demo keeps its fixed proof-of-concept p
 | Action | Effect |
 | --- | --- |
 | **Omitir serie** (active set) | Records the position as `SKIPPED` and moves to the next set without rest. The prescription stays in the plan. |
-| **Añadir serie extra de …** (any started phase) | Inserts an unprescribed set of the last recorded exercise as the next position. It is prefilled from that exercise's last real values. After the end, it reopens the session. |
+| **Añadir serie extra de …** (any started phase) | Inserts an unprescribed set of the last recorded exercise as the next position. It is prefilled from that exercise's last real values, in the unit they were recorded in. After the end, it reopens the session. |
 | **Quitar serie extra** (unrecorded extra) | Removes it again; the next prescribed set is prefilled from its prescription. |
 | **Posponer …** (first set of an exercise only) | For when the machine is busy. Moves all of that exercise's unrecorded sets, including unrecorded warm-ups, to right after the next exercise, which becomes current and is prefilled from its prescription. Tapping it again on that exercise's first set pushes it back once more. It is offered only while nothing of the exercise has been recorded (not after a recorded warm-up), not during rest or a pause, and not on the last exercise. It is available on the main screen and in the floating panel. Prescriptions are unchanged; only the order of positions not yet performed changes, and records and v1 export follow the order sets were actually done. |
-| **Editar serie N** (recorded set) | Changes real load, reps, RIR, omitted/completed status and notes (≤ 1,000 characters). The edit is bound to the snapshot it was opened from, so a stale save is rejected. Out-of-range values report an error. |
+| **Editar serie N** (recorded set) | Changes real load and its unit (kg or lb), reps, RIR, omitted/completed status and notes (≤ 1,000 characters). The edit is bound to the snapshot it was opened from, so a stale save is rejected. Out-of-range values report an error. |
 
 Recorded values never modify the prescription: the session plan keeps each prescribed set unchanged. Extra sets have no prescription ID and are marked `extra`. Edited records carry `editedAtMillis` and a full audit trail: every edit appends the replaced version (status, values, notes and the time it was replaced) to `revisions`, oldest first. A save that changes nothing adds no revision. The trail is capped at 50 versions per set; a further edit is refused rather than dropping old versions. Restore also checks that the trail is ordered, that its last time matches `editedAtMillis` and that each version's values are in range. **Historial de sesiones** shows the previous versions under each edited set. Interchange v1 does not export the trail (its contract is frozen). Restore validates that each record's prescription ID matches its position, that a completed set has at least one repetition, that notes are non-blank and within the limit, and that the demo has no deviations.
+
+### Unit of a recorded load
+
+The plan's unit belongs to the prescribed load. A record corrected to another unit stores it in `recordedUnit`, and everything that reads a recorded load takes its unit from `SetRecord.realUnit`: session, summary, history, watch, charts, comparisons, stagnation, evaluation, [CSV](SESSION_HISTORY_CSV.md) and the context for the agent.
+
+- Changing the unit keeps the number, and both editors say so. Nothing is converted, so 140 kg becomes 140 lb until the number is changed too.
+- The accepted maximum is the one of the recorded unit: 500 kg or 1000 lb, or the prescribed load if it is higher.
+- **Deshacer última serie** puts the set back in its planned unit, with the load it had before its unit was corrected.
+- The unit is remembered for the exercise ([preferred unit](EXERCISE_CATALOG.md#behavior)).
 
 In v1 results:
 - Omitted sets export as `OMITTED`, with no reps, RIR, load or completion time.

@@ -16,8 +16,8 @@ Este documento fija los campos que comparten el plan, la generación, la sesión
 | Concepto | Dónde vive | Regla |
 |---|---|---|
 | **Unidad prescrita** | `PlannedSet.unit` (se mantiene) | Viene del plan o de la generación. Es la guía de la serie. |
-| **Unidad registrada** | `SetRecord.recordedUnit: WeightUnit?` y también en cada `SetRevision` | Unidad con la que se guardó esa serie o esa versión anterior. `null` = la prescrita. Así una edición posterior conserva interpretable el valor anterior. |
-| **Unidad preferida** | `preferredUnit: WeightUnit?` en el **catálogo**, por `exerciseId`, limitada a `KG` o `LB` | Se actualiza al guardar una serie con unidad corregida. El agente la usa al generar o regenerar. |
+| **Unidad registrada** | `SetRecord.recordedUnit: WeightUnit?` y también en cada `SetRevision` | Unidad con la que se guardó esa serie o esa versión anterior. `null` = la prescrita. Así una edición posterior conserva interpretable el valor anterior. Se lee siempre con `realUnit`. |
+| **Unidad preferida** | `preferredUnit: WeightUnit?` en el **catálogo**, por `exerciseId`, limitada a `KG` o `LB` | Se actualiza al guardar una serie con unidad corregida; si el ejercicio no está en el catálogo, se registra en ese momento. El agente la usa al generar o regenerar. |
 
 Reglas:
 - La base de carga (`basis`: por mano, total, carga adicional, ajuste de máquina) es independiente de la unidad.

@@ -4,6 +4,7 @@ import com.example.workoutpoc.domain.SetStatus
 import com.example.workoutpoc.domain.WeightUnit
 import com.example.workoutpoc.domain.WorkoutState
 import com.example.workoutpoc.domain.attemptLabel
+import com.example.workoutpoc.domain.realUnit
 import com.example.workoutpoc.planning.TrainingProgram
 import com.example.workoutpoc.planning.WeekAnnotations
 
@@ -40,7 +41,7 @@ fun phaseComparison(exerciseId: String, sessions: List<WorkoutState>, programs: 
         s.records.forEach { r ->
             val p = s.plan.getOrNull(r.index) ?: return@forEach
             if (p.exerciseId != exerciseId || (p.setType != com.example.workoutpoc.domain.SetType.WORK) || r.status != SetStatus.COMPLETED) return@forEach
-            val acc = groups.getOrPut(Key(p.unit, p.basis)) { linkedMapOf() }
+            val acc = groups.getOrPut(Key(r.realUnit(p.unit), p.basis)) { linkedMapOf() }
                 .getOrPut(WeekKey(src.programId, src.blockId, src.weekId, src.attempt)) { Acc(s.startedAtMillis ?: r.completedAtMillis) }
             acc.first = minOf(acc.first, s.startedAtMillis ?: r.completedAtMillis)
             acc.sets++; acc.reps += r.values.reps; acc.volume += r.values.weightTenths.toLong() * r.values.reps

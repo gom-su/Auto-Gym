@@ -5,6 +5,8 @@ import com.example.workoutpoc.domain.PlannedCardio
 import com.example.workoutpoc.data.WorkoutRepository
 import com.example.workoutpoc.domain.SessionSource
 import com.example.workoutpoc.domain.WeightUnit
+import com.example.workoutpoc.domain.maxTenths
+import com.example.workoutpoc.domain.stepTenths
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -59,16 +61,14 @@ fun SessionPlan.toPlannedSets(): List<PlannedSet> = exercises.flatMap { exercise
         }
         // Bodyweight prescriptions carry no external load to prefill.
         val tenths = if (load == null || unit == WeightUnit.BODYWEIGHT) 0 else (load.value * 10).roundToInt()
-        val step = when (unit) { WeightUnit.KG, WeightUnit.BODYWEIGHT -> 25; WeightUnit.LB -> 50; WeightUnit.MACHINE_SETTING -> 10 }
-        val unitMax = when (unit) { WeightUnit.KG -> 5000; WeightUnit.LB -> 10000; WeightUnit.MACHINE_SETTING, WeightUnit.BODYWEIGHT -> 2000 }
         val reps = set.reps ?: 0
         PlannedSet(
             exercise = exercise.name, number = index + 1, total = exercise.sets.size,
             weightTenths = tenths, reps = reps, rir = set.rir?.coerceAtMost(4),
             prescriptionId = set.id, exerciseId = exercise.exerciseId,
             unit = unit, basis = load?.basis?.name, loadPrescribed = load != null,
-            restSeconds = set.restSeconds ?: DEFAULT_REST_SECONDS, weightStepTenths = step,
-            maxWeightTenths = maxOf(unitMax, tenths), maxReps = maxOf(100, reps),
+            restSeconds = set.restSeconds ?: DEFAULT_REST_SECONDS, weightStepTenths = unit.stepTenths,
+            maxWeightTenths = maxOf(unit.maxTenths, tenths), maxReps = maxOf(100, reps),
             // Warm-up and approach kinds never feed RIR or load preselection of work sets (requirements 6 and 13).
             setType = when (set.kind) {
                 SetKind.WORK -> com.example.workoutpoc.domain.SetType.WORK

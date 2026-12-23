@@ -88,7 +88,7 @@ class CardioWithoutTimerTest {
         repo.restore(); at(100); record(dayD)
         val s = repo.archived.value.sessions.single()
         val row = HistoryCsv.encode(listOf(s), repo.state.value, START + now).trim().lines().last()
-        assertTrue(row, row.contains(",COMPLETED,cardio,") && row.endsWith(",Bicicleta,2700,,,1"))
+        assertTrue(row, row.contains(",COMPLETED,cardio,") && row.endsWith(",Bicicleta,2700,,,1,"))
 
         val result = s.toSessionResult()!!
         assertEquals(PerformanceStatus.COMPLETED, result.status)

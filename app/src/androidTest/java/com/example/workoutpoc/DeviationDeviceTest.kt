@@ -7,6 +7,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
 import com.example.workoutpoc.data.WorkoutSerializer
 import com.example.workoutpoc.domain.*
+import com.example.workoutpoc.exchange.ExchangeType
+import com.example.workoutpoc.exchange.localExchange
+import com.example.workoutpoc.planning.LoadUnit
 import com.example.workoutpoc.planning.ProgramCodec
 import com.example.workoutpoc.planning.findDay
 import com.example.workoutpoc.planning.toPlannedSets
@@ -97,6 +100,35 @@ class DeviationDeviceTest {
         assertEquals(prescription, onDisk.plan.take(2))
         assertTrue(device.hasObject(By.textStartsWith("Nota: Nota ficticia")) ||
             UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().textStartsWith("Nota: Nota ficticia")))
+    }
+
+    @Test fun correcting_the_unit_keeps_the_number_and_reaches_the_catalog_and_the_agent() {
+        // The exercise is not in the catalog yet, as when Progreso > Ejercicios was never opened.
+        val saved = runBlocking { app.catalog.restore(); app.catalog.catalog.value }
+        try {
+            runBlocking { app.catalog.replaceAll(saved.copy(exercises = saved.exercises.filter { it.id != "squat" })) }
+            chooseRir(2)
+            click("Completar serie")
+            awaitState("Completed") { it.records.size == 1 }
+            val number = app.repository.state.value.records.single().values.weightTenths
+            click("Editar serie 1")
+            assertNotNull(device.wait(Until.findObject(By.text("Unidad de la carga")), 5_000))
+            assertFalse(device.hasObject(By.textStartsWith("Cambia solo la unidad")))
+            device.findObject(By.text("lb")).click()
+            assertNotNull(device.awaitFresh(By.textStartsWith("Cambia solo la unidad"), 5_000))
+            click("Guardar cambios")
+            awaitState("Unit corrected") { it.records.single().recordedUnit == WeightUnit.LB && it.records.single().values.weightTenths == number }
+            assertNotNull(device.scrollToText("Real: ${loadLabel(number, WeightUnit.LB)}", contains = true))
+
+            val end = SystemClock.elapsedRealtime() + 5_000
+            fun preference() = app.catalog.catalog.value.exercises.find { it.id == "squat" }?.preferredUnit
+            while (preference() == null && SystemClock.elapsedRealtime() < end) SystemClock.sleep(50)
+            assertEquals(LoadUnit.LB, preference())
+            val context = runBlocking { app.localExchange(ExchangeType.TrainingContext) }.context!!
+            assertEquals("LB", context.preferredUnits.single { it.exerciseId == "squat" }.unit)
+            val set = context.history.sessions.single { it.id == app.repository.state.value.sessionId }.sets.single()
+            assertEquals(LoadUnit.LB, set.load!!.unit)
+        } finally { runBlocking { app.catalog.replaceAll(saved) } }
     }
 
     @Test fun postpone_on_first_set_moves_exercise_after_the_next_and_persists() {

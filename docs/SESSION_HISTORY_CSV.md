@@ -21,16 +21,19 @@
 | `row_type` | `set`, `extra_set`, `warmup_set` or `cardio` |
 | `exercise`, `exercise_id` | Exercise name and stable catalog ID |
 | `set_number`, `set_status` | Position within the exercise; `COMPLETED` or `SKIPPED` |
-| `load`, `unit`, `basis` | Recorded load with unit (`KG`, `LB`, `MACHINE_SETTING`, `BODYWEIGHT`) and load basis |
+| `load`, `unit`, `basis` | Recorded load with the unit it was recorded in (`KG`, `LB`, `MACHINE_SETTING`, `BODYWEIGHT`) and load basis |
 | `reps`, `rir` | Recorded repetitions and RIR |
-| `prescribed_load`, `prescribed_reps`, `prescribed_rir` | The prescription for planned sets |
+| `prescribed_load`, `prescribed_reps`, `prescribed_rir` | The prescription for planned sets. The unit of `prescribed_load` is in `prescribed_unit` |
 | `edited_at`, `previous_versions` | Last edit time and number of earlier versions kept in the audit trail |
 | `notes` | Set notes, or cardio notes on cardio rows |
 | `cardio_modality`, `duration_seconds`, `distance`, `distance_unit` | Cardio entry fields as entered |
-| `week_attempt` | Which attempt at its week the session belongs to: 1, or more when the week was [repeated](REPEAT_WEEK.md). Empty for the demo. It is the last column, so the earlier ones keep their position |
+| `week_attempt` | Which attempt at its week the session belongs to: 1, or more when the week was [repeated](REPEAT_WEEK.md). Empty for the demo |
+| `prescribed_unit` | Unit of `prescribed_load`; empty when no load was prescribed. It differs from `unit` in a set whose unit was corrected: 140 kg prescribed and 140 lb done are `load` 140.0, `unit` `LB`, `prescribed_load` 140.0, `prescribed_unit` `KG` |
+
+New columns are added at the end, so the earlier ones keep their position. Nothing is converted between units: compare or add loads only between rows with the same `unit` and `basis`.
 
 A deleted session is not in later exports; files already saved do not change ([deleting a session](SESSION_DELETION.md)).
 
 The CSV is a one-way export for spreadsheets and backups; it is not an interchange format and cannot be imported back. For agent interchange use the versioned JSON exchange.
 
-Verified by `HistoryTest` (unit) and `HistoryDeviceTest.csv_export_writes_the_recorded_sets_through_the_save_dialog` (API 36 emulator).
+Verified by `HistoryTest` and `RecordedUnitReadersTest` (unit) and `HistoryDeviceTest.csv_export_writes_the_recorded_sets_through_the_save_dialog` (API 36 emulator).

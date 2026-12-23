@@ -291,7 +291,7 @@ private fun RecordList(state: WorkoutState, plan: List<PlannedSet>, demo: Boolea
                         Text("${record.exercise} · ${planned.setType.surfaceLabel()}${if (planned.extra) " extra" else ""} ${record.number}",
                             style = MaterialTheme.typography.titleSmall)
                         if (record.status == SetStatus.SKIPPED) Text("Omitida", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        else Text("${if (demo) "" else "Real: "}${loadLabel(record.values.weightTenths, record.recordedUnit ?: planned.unit)} · ${record.values.reps} reps${if (planned.setType == SetType.WORK) " · RIR ${rirLabel(record.values.rir)}" else ""}",
+                        else Text("${if (demo) "" else "Real: "}${loadLabel(record.values.weightTenths, record.realUnit(planned.unit))} · ${record.values.reps} reps${if (planned.setType == SetType.WORK) " · RIR ${rirLabel(record.values.rir)}" else ""}",
                             style = MaterialTheme.typography.bodyLarge.tabular())
                         if (!demo) Text(if (planned.extra) "Sin prescripción" else "Prescrito: ${prescriptionLabel(planned)}",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

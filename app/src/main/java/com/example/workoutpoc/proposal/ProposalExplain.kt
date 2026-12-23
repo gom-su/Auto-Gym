@@ -50,13 +50,16 @@ object ProposalExplain {
         if (base == null) return emptyList()
         val format = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         fun evidence(exerciseId: String): String {
-            val latest = exposures(exerciseId, sessions).flatMap { g -> g.exposures.map { g to it } }.maxByOrNull { it.second.startedAtMillis }
+            val all = exposures(exerciseId, sessions).flatMap { g -> g.exposures.map { g to it } }
+            val latest = all.maxByOrNull { it.second.startedAtMillis }?.second
                 ?: return "Sin historial registrado para este ejercicio en el dispositivo."
-            val (g, e) = latest
-            return "Última exposición ${format.format(Date(e.startedAtMillis))}: " + listOfNotNull(
-                e.topLoadTenths?.let { "máx. ${loadLabel(it, g.unit)} × ${e.bestRepsAtTopLoad}" }, "${e.workSets} series",
-                e.minRir?.let { "RIR mín. ${rirLabel(it)}" }).joinToString(" · ") +
-                if (e.workSets == 0) " (sin series de trabajo completadas)" else ""
+            // A session with loads in two units has an exposure in each: every one with work sets is told, never added up.
+            val same = all.filter { it.second.sessionId == latest.sessionId }
+            return "Última exposición ${format.format(Date(latest.startedAtMillis))}: " + same.filter { it.second.workSets > 0 }.ifEmpty { same.take(1) }
+                .joinToString("; ") { (g, e) -> listOfNotNull(
+                    e.topLoadTenths?.let { "máx. ${loadLabel(it, g.unit)} × ${e.bestRepsAtTopLoad}" }, "${e.workSets} series",
+                    e.minRir?.let { "RIR mín. ${rirLabel(it)}" }).joinToString(" · ") +
+                    if (e.workSets == 0) " (sin series de trabajo completadas)" else "" }
         }
         fun reason(vararg names: String): String? = proposal.reasons.filter { r -> names.any { n -> n.isNotBlank() && r.contains(n, ignoreCase = true) } }
             .joinToString(" ").ifBlank { null }

@@ -35,7 +35,7 @@ Copying the week under a new ID was the other one. It would shift the number of 
 | Values suggested when training a day | The same day in the latest earlier attempt, then the week before |
 | Cardio without the timer | Completes or adds the session of the current attempt only |
 | History, exposures | The label says **Semana 1 · intento 2**; the first attempt has no suffix |
-| [CSV](SESSION_HISTORY_CSV.md) | Last column `week_attempt` |
+| [CSV](SESSION_HISTORY_CSV.md) | Column `week_attempt` |
 | [Phase comparison](PHASE_COMPARISON.md) | One row per attempt, never added up |
 | [Stagnation](STAGNATION_SIGNALS.md) | A day repeated counts once, with its best result |
 | [Deleting a session](SESSION_DELETION.md) | Changes the status of its own attempt only |

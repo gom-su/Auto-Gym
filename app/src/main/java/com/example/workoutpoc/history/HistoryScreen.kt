@@ -16,8 +16,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.catalog.UnitEdit
+import com.example.workoutpoc.catalog.editRememberingUnits
 import com.example.workoutpoc.domain.SetStatus
 import com.example.workoutpoc.domain.loadLabel
+import com.example.workoutpoc.domain.realUnit
 import com.example.workoutpoc.domain.rirLabel
 import com.example.workoutpoc.notification.WorkoutNotificationManager
 import com.example.workoutpoc.presentation.durationLabel
@@ -90,9 +93,14 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
         mutableUi.value = mutableUi.value.copy(busy = true, message = null)
         viewModelScope.launch {
             var saved = false
+            var done = "Sesión actualizada."
             try {
-                saved = app.repository.editArchivedSession(sessionId, edit)
-                mutableUi.value = mutableUi.value.copy(message = if (saved) "Sesión actualizada." else "No había cambios que guardar.")
+                // A unit corrected here is the exercise's preference too, as when the set is corrected during the session.
+                val result = app.editRememberingUnits({ app.repository.archived.value.sessions.find { it.sessionId == sessionId } }) {
+                    app.repository.editArchivedSession(sessionId, edit) }
+                saved = result != UnitEdit.REJECTED
+                if (result == UnitEdit.SAVED_WITHOUT_PREFERENCE) done = "Sesión actualizada, pero no se pudo recordar la unidad para las próximas semanas."
+                mutableUi.value = mutableUi.value.copy(message = if (saved) done else "No había cambios que guardar.")
             } catch (e: CancellationException) { throw e }
             catch (e: com.example.workoutpoc.domain.WorkoutEditException) {
                 mutableUi.value = mutableUi.value.copy(message = e.message ?: "Revisa los datos de la sesión.")
@@ -100,7 +108,7 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
             catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo guardar la sesión. Tus datos se conservan.") }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
             // The reload keeps the confirmation on screen instead of clearing it.
-            if (saved) load("Sesión actualizada.")
+            if (saved) load(done)
             onDone(saved)
         }
     }
@@ -280,7 +288,7 @@ fun HistoryScreen(ui: HistoryUiState, onBack: () -> Unit, onRetry: () -> Unit, o
                         h.revisions.forEach { v ->
                             Text("Hasta ${format.format(Date(v.replacedAtMillis))}: " +
                                 (if (v.status == SetStatus.SKIPPED) "omitida" else
-                                    "${loadLabel(v.values.weightTenths, v.recordedUnit ?: h.prescribedUnit)} × ${v.values.reps}" + (if (h.warmup) "" else " @ RIR ${rirLabel(v.values.rir)}")) +
+                                    "${loadLabel(v.values.weightTenths, v.realUnit(h.prescribedUnit))} × ${v.values.reps}" + (if (h.warmup) "" else " @ RIR ${rirLabel(v.values.rir)}")) +
                                 (v.notes?.let { " · nota: $it" } ?: ""), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

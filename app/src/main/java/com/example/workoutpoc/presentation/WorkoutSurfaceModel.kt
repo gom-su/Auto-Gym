@@ -184,7 +184,7 @@ fun WorkoutState.seriesNotice(catalog: List<CatalogExercise> = emptyList()): Ser
     }
     val last = records.lastOrNull { it.index < targetIndex && it.status == SetStatus.COMPLETED && plan.getOrNull(it.index)?.isTarget() == true }
     val lastPlanned = last?.let { plan[it.index] }
-    val load = loadValue(target, proposed.weightTenths, last?.values, last?.recordedUnit ?: lastPlanned?.unit, lastPlanned?.basis)
+    val load = loadValue(target, proposed.weightTenths, last?.values, lastPlanned?.let { last.realUnit(it.unit) }, lastPlanned?.basis)
     val reps = repsValue(proposed.reps, last?.values?.reps)
     val change = if (load.delta != null || reps.delta != null) StepChange.VALUES else StepChange.NONE
     if (!resting && change == StepChange.NONE) return null

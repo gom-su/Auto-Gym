@@ -85,6 +85,7 @@ import com.example.workoutpoc.ui.SegmentedChoice
 import com.example.workoutpoc.ui.StatusPill
 import com.example.workoutpoc.ui.SupportingText
 import com.example.workoutpoc.ui.TonalAction
+import com.example.workoutpoc.presentation.UnitKeepsNumber
 import com.example.workoutpoc.ui.Tone
 import com.example.workoutpoc.ui.theme.Spacing
 import com.example.workoutpoc.ui.theme.tabular
@@ -270,7 +271,7 @@ internal class PastSessionEditorState(val session: SessionSummary, private val z
         return SetErrors(
             weight = when {
                 tenths == null -> "Indica la carga."
-                tenths > h.maxWeightTenths -> "El máximo es ${weightLabel(h.maxWeightTenths)}."
+                tenths > h.maxTenthsIn(d.unit) -> "El máximo es ${weightLabel(h.maxTenthsIn(d.unit))}."
                 else -> null
             },
             reps = when {
@@ -318,7 +319,7 @@ internal class PastSessionEditorState(val session: SessionSummary, private val z
 
     fun stepWeight(index: Int, direction: Int) {
         val h = session.sets[index]
-        val next = ((tenthsOf(sets[index].weight) ?: 0) + direction * h.weightStepTenths).coerceIn(0, h.maxWeightTenths)
+        val next = ((tenthsOf(sets[index].weight) ?: 0) + direction * h.weightStepTenths).coerceIn(0, h.maxTenthsIn(sets[index].unit))
         sets[index] = sets[index].copy(weight = weightLabel(next))
     }
 
@@ -374,7 +375,8 @@ internal class PastSessionEditorState(val session: SessionSummary, private val z
         val edits = sets.mapIndexed { index, d ->
             val h = session.sets[index]
             val notes = d.notes.trim().ifEmpty { null }
-            val recordedUnit = if (d.unit != h.prescribedUnit) d.unit else null
+            // An omitted set keeps the values it had, and so the unit they are in.
+            val recordedUnit = (if (d.completed) d.unit else h.unit).takeIf { it != h.prescribedUnit }
             if (!d.completed) PastSetEdit(index, SetStatus.SKIPPED, h.values, notes, recordedUnit)
             else PastSetEdit(index, SetStatus.COMPLETED,
                 SetValues(tenthsOf(d.weight)!!, d.reps.trim().toInt(), if (h.warmup) null else d.rir), notes, recordedUnit)
@@ -721,6 +723,7 @@ private fun SetFields(state: PastSessionEditorState, index: Int, enabled: Boolea
         if (d.completed) {
             if (h.switchable) SegmentedChoice("Unidad de la carga", listOf(WeightUnit.KG, WeightUnit.LB), d.unit, ::unitLabel,
                 { update(d.copy(unit = it)) }, enabled = enabled)
+            if (d.unit != h.unit) UnitKeepsNumber()
             // Typed errors show once the field has something in it; an untouched empty field waits for the save attempt.
             StepField("Carga (${unitLabel(d.unit)})", d.weight, "carga", KeyboardType.Decimal, enabled = enabled,
                 error = errors.weight?.takeIf { state.showErrors || d.weight.isNotBlank() },

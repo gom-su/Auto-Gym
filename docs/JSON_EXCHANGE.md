@@ -76,7 +76,8 @@ The script builds a uniquely identified test APK, checks its archive is initiall
 Estos campos tienen valor por defecto. Los paquetes anteriores siguen siendo válidos.
 
 - `context.comments`: comentarios vigentes (sin `resolvedAtMillis`) del programa. Cada uno lleva `id`, `text`, `createdAtMillis`, `programId`, `weekId`, `sessionId`, `exerciseId` y `setIndex`. El agente los usa al generar la semana.
-- `context.preferredUnits`: lista de `{ "exerciseId": …, "unit": "KG" | "LB" }`. Unidad en la que el usuario registró cada ejercicio.
+- `context.preferredUnits`: lista de `{ "exerciseId": …, "unit": "KG" | "LB" }`. Unidad en la que el usuario registró cada ejercicio. Se guarda al corregir la unidad de una serie, aunque el ejercicio todavía no esté en el catálogo.
+- `SetResult.load` lleva la unidad en la que se registró la serie, que puede ser distinta de la prescrita. No se convierte.
 - `SetPrescription.kind`: `"WORK"` (por defecto), `"WARMUP"` o `"APPROACH"`. Las series de calentamiento o aproximación van antes de las de trabajo de su ejercicio. Una serie de fuerza sin `load` bloquea la aprobación de la propuesta.
 - `SessionPlan.cardio`: `{ "modality": …, "durationSeconds": … }`. Un día puede tener solo cardio, sin ejercicios de fuerza.
 

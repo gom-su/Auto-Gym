@@ -15,7 +15,7 @@ Warm-ups and omitted sets are listed but never counted in the summary, so exposu
 
 ## Units are never mixed
 
-Exposures are grouped by **load unit and load basis**. For example, kg · total, kg · por lado, lb · total, posición de máquina, or peso corporal (+ kg). Values are only ever compared inside one group; nothing is converted between units. A session that recorded an exercise in two units appears in both groups. Groups and exposures are ordered newest first.
+Exposures are grouped by **load unit and load basis**. For example, kg · total, kg · por lado, lb · total, posición de máquina, or peso corporal (+ kg). Values are only ever compared inside one group; nothing is converted between units. The unit is the one each set was **recorded** in, so a set planned in kg and corrected to lb is in the lb group. A session that recorded an exercise in two units appears in both groups, each with its own sets, top load and volume. Groups and exposures are ordered newest first.
 
 The exercise's variant, equipment and setup come from its catalog entry, shown above the history. Non-equivalent variants are separate exercise IDs and therefore separate histories. The built-in demo has no exercise IDs and never appears.
 

@@ -10,10 +10,12 @@ import com.example.workoutpoc.domain.SetValues
 import com.example.workoutpoc.domain.MAX_NOTE_LENGTH
 import com.example.workoutpoc.domain.MAX_SET_REVISIONS
 import com.example.workoutpoc.domain.MAX_WEEK_ATTEMPTS
+import com.example.workoutpoc.domain.WeightUnit
 import com.example.workoutpoc.domain.WorkoutState
 import com.example.workoutpoc.domain.currentCardio
 import com.example.workoutpoc.domain.inProgress
 import com.example.workoutpoc.domain.nextCardio
+import com.example.workoutpoc.domain.realUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -75,7 +77,7 @@ object WorkoutValidation {
         })
         require(s.machineWaits.count { it.pending != null } <= 1)
         s.records.forEach { r ->
-            values(r.values, plan[r.index], allowZeroReps = r.status == SetStatus.SKIPPED)
+            values(r.values, plan[r.index], allowZeroReps = r.status == SetStatus.SKIPPED, unit = r.realUnit(plan[r.index].unit))
             require(r.prescriptionId == plan[r.index].prescriptionId)
             require(r.notes == null || (r.notes.isNotBlank() && r.notes.length <= MAX_NOTE_LENGTH))
             // Deviations exist only for planned sessions; the legacy demo shape stays exportable.
@@ -83,7 +85,7 @@ object WorkoutValidation {
             require(r.revisions.size <= MAX_SET_REVISIONS && (r.revisions.isEmpty() || r.editedAtMillis == r.revisions.last().replacedAtMillis))
             require(r.revisions.zipWithNext().all { (a, b) -> a.replacedAtMillis <= b.replacedAtMillis })
             r.revisions.forEach { v ->
-                values(v.values, plan[r.index], allowZeroReps = v.status == SetStatus.SKIPPED)
+                values(v.values, plan[r.index], allowZeroReps = v.status == SetStatus.SKIPPED, unit = v.realUnit(plan[r.index].unit))
                 require(v.notes == null || (v.notes.isNotBlank() && v.notes.length <= MAX_NOTE_LENGTH))
             }
         }
@@ -107,8 +109,8 @@ object WorkoutValidation {
         // Pauses, cardio and warm-ups exist only for planned sessions; the legacy demo shape stays exportable.
         require(s.source != null || (s.cardio.isEmpty() && s.paused == null && s.pausedMillis == 0L))
     }
-    private fun values(v: SetValues, p: PlannedSet, allowZeroReps: Boolean) {
-        require(v.weightTenths in 0..p.maxWeightTenths)
+    private fun values(v: SetValues, p: PlannedSet, allowZeroReps: Boolean, unit: WeightUnit = p.unit) {
+        require(v.weightTenths in 0..p.maxTenthsIn(unit))
         require(v.reps in (if (allowZeroReps) 0 else 1)..p.maxReps)
         require(v.rir == null || v.rir in 0..4)
     }

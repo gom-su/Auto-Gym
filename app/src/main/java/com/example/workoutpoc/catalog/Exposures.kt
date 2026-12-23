@@ -40,7 +40,8 @@ fun unitLabel(unit: WeightUnit) = when (unit) {
 
 /**
  * All exposures to [exerciseId] across sessions, weeks and programs, matched by ID only and grouped by unit and
- * load basis so that kg, lb, machine positions, bodyweight and different bases are never mixed. Newest first.
+ * load basis so that kg, lb, machine positions, bodyweight and different bases are never mixed. A set corrected to another
+ * unit goes to the group of its real unit, so one session can have an exposure in each. Newest first.
  */
 fun exposures(exerciseId: String, sessions: List<WorkoutState>): List<ExposureGroup> {
     data class Key(val unit: WeightUnit, val basis: String?)
@@ -50,7 +51,7 @@ fun exposures(exerciseId: String, sessions: List<WorkoutState>): List<ExposureGr
         s.records.forEach { r ->
             val p = s.plan.getOrNull(r.index) ?: return@forEach
             if (p.exerciseId != exerciseId) return@forEach
-            bySessionGroup.getOrPut(Key(p.unit, p.basis)) { mutableListOf() } +=
+            bySessionGroup.getOrPut(Key(r.realUnit(p.unit), p.basis)) { mutableListOf() } +=
                 ExposureSet(r.values, (p.setType != com.example.workoutpoc.domain.SetType.WORK), p.extra, r.status == SetStatus.SKIPPED, p.exercise)
         }
         val label = s.source?.let { "${it.programName} · ${it.weekLabel} · ${it.dayName}" } ?: "Sesión"

@@ -32,11 +32,13 @@ fun RecordEditorDialog(state: WorkoutState, index: Int, onDismiss: () -> Unit, o
     var notes by remember(record) { mutableStateOf(record.notes.orEmpty()) }
     // Only kg and lb can be corrected by the user; machine positions and bodyweight keep their own representation.
     val switchable = planned.unit == WeightUnit.KG || planned.unit == WeightUnit.LB
-    var unit by remember(record) { mutableStateOf(record.recordedUnit ?: planned.unit) }
+    var unit by remember(record) { mutableStateOf(record.realUnit(planned.unit)) }
     val isWork = planned.setType == SetType.WORK
     // A completed work set needs a RIR, preloaded values included; warm-ups and approaches have none (requirements 6, 13).
     val rirMissing = status == SetStatus.COMPLETED && isWork && rir == null
-    val valid = (status == SetStatus.SKIPPED || reps > 0) && !rirMissing && notes.length <= MAX_NOTE_LENGTH
+    val maxWeight = planned.maxTenthsIn(unit)
+    val overLimit = status == SetStatus.COMPLETED && weight > maxWeight
+    val valid = (status == SetStatus.SKIPPED || reps > 0) && !rirMissing && !overLimit && notes.length <= MAX_NOTE_LENGTH
     AlertDialog(onDismissRequest = onDismiss,
         icon = { Icon(AppIcons.Edit, contentDescription = null) },
         title = { Text("Editar ${planned.exercise} · serie ${planned.number}") },
@@ -58,10 +60,12 @@ fun RecordEditorDialog(state: WorkoutState, index: Int, onDismiss: () -> Unit, o
                                     Text(if (option == WeightUnit.KG) "kg" else "lb") }
                             }
                         }
+                        if (unit != record.realUnit(planned.unit)) UnitKeepsNumber()
                     }
                     Stepper("Carga", loadLabel(weight, if (switchable) unit else planned.unit), "Reducir carga", "Aumentar carga",
                         { weight = (weight - planned.weightStepTenths).coerceAtLeast(0) },
-                        { weight = (weight + planned.weightStepTenths).coerceAtMost(planned.maxWeightTenths) })
+                        { weight = (weight + planned.weightStepTenths).coerceAtMost(maxWeight) })
+                    if (overLimit) Banner("El máximo es ${loadLabel(maxWeight, unit)}.", tone = Tone.Error)
                     Stepper("Repeticiones", "$reps", "Reducir repeticiones", "Aumentar repeticiones", { reps = (reps - 1).coerceAtLeast(0) }, { reps = (reps + 1).coerceAtMost(planned.maxReps) })
                     if (isWork) {
                         Text("RIR", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -81,13 +85,19 @@ fun RecordEditorDialog(state: WorkoutState, index: Int, onDismiss: () -> Unit, o
         },
         confirmButton = {
             Button(enabled = valid, onClick = {
-                val chosen = if (status == SetStatus.COMPLETED && switchable && unit != planned.unit) unit else null
+                // An omitted set keeps the values it had, and so the unit they are in.
+                val chosen = if (status == SetStatus.SKIPPED) record.recordedUnit else unit.takeIf { switchable && it != planned.unit }
                 onSave(RecordEdit(state.sessionId, state.revision, index, status,
                     if (status == SetStatus.COMPLETED) SetValues(weight, reps, if (isWork) rir else null) else record.values, notes, chosen))
             }) { Text("Guardar cambios") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } })
 }
+
+/** Shown under the unit choice once it changes: the number on screen stays, so it is the user who types the new one. */
+@Composable
+internal fun UnitKeepsNumber() = SupportingText("Cambia solo la unidad, no convierte el número.",
+    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, small = true)
 
 @Composable
 private fun Stepper(label: String, value: String, minusLabel: String, plusLabel: String, minus: () -> Unit, plus: () -> Unit) {

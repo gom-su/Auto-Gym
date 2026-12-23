@@ -31,9 +31,9 @@ fun WorkoutState.toDemoV1(): DemoStateV1? {
 private fun iso(millis: Long?): String? = millis?.let { Instant.ofEpochMilli(it).toString() }
 
 /**
- * Maps a planned session's confirmed sets onto interchange v1 results. Values are reported in the unit recorded,
- * without conversion. A load whose base was never prescribed is not given an invented base: it is omitted from
- * the typed load and stated in the set notes instead. Unrecorded RIR stays null.
+ * Maps a planned session's confirmed sets onto interchange v1 results. Values are reported in the unit recorded, which is
+ * not the prescribed one when the user corrected it, and without conversion. A load whose base was never prescribed is not
+ * given an invented base: it is omitted from the typed load and stated in the set notes instead. Unrecorded RIR stays null.
  */
 fun WorkoutState.toSessionResult(): SessionResult? {
     val src = source ?: return null
@@ -50,12 +50,13 @@ fun WorkoutState.toSessionResult(): SessionResult? {
             id = "$sessionId:${r.index}", prescriptionId = r.prescriptionId, exerciseId = p.exerciseId ?: "unknown-exercise",
             status = PerformanceStatus.OMITTED, reps = null, rir = null, load = null,
             completedAt = null, notes = notes.joinToString(" ").ifBlank { null })
-        val load: PrescribedLoad? = when (p.unit) {
+        val recorded = r.realUnit(p.unit)
+        val load: PrescribedLoad? = when (recorded) {
             WeightUnit.KG, WeightUnit.LB -> {
-                val unit = if (p.unit == WeightUnit.KG) LoadUnit.KG else LoadUnit.LB
+                val unit = if (recorded == WeightUnit.KG) LoadUnit.KG else LoadUnit.LB
                 val basis = p.basis?.let { b -> LoadBasis.entries.find { it.name == b } }
                 if (basis != null) PrescribedLoad(r.values.weightTenths / 10.0, unit, basis)
-                else { notes += "Carga registrada: ${loadLabel(r.values.weightTenths, p.unit)}; base no indicada en la prescripción."; null }
+                else { notes += "Carga registrada: ${loadLabel(r.values.weightTenths, recorded)}; base no indicada en la prescripción."; null }
             }
             WeightUnit.MACHINE_SETTING -> PrescribedLoad(r.values.weightTenths / 10.0, LoadUnit.MACHINE_SETTING, LoadBasis.MACHINE_SETTING)
             WeightUnit.BODYWEIGHT -> {

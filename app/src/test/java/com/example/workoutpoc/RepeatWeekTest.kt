@@ -370,8 +370,8 @@ class RepeatWeekTest {
     @Test fun `history, exposures and phases keep the attempts apart`() = runTest {
         repo.restore(); train("w1", "A", reps = 8); repetition.repeat("program", "w1"); train("w1", "A", reps = 9)
         val rows = HistoryCsv.encode(repo.archived.value.sessions, repo.state.value, time.wallMillis).trim().lines()
-        assertEquals("week_attempt", rows.first().split(",").last())
-        assertEquals(List(4) { "2" } + List(4) { "1" }, rows.drop(1).map { it.split(",").last() })
+        val column = rows.first().split(",").indexOf("week_attempt")
+        assertEquals(List(4) { "2" } + List(4) { "1" }, rows.drop(1).map { it.split(",")[column] })
         val group = exposures("squat", sessions()).single()
         assertEquals(listOf("Programa · Semana 1 · intento 2 · Día A", "Programa · Semana 1 · Día A"), group.exposures.map { it.label })
         val weeks = phaseComparison("squat", sessions(), listOf(two), marks(), PhaseFilter()).single().rows
