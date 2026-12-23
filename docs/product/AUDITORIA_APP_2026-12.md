@@ -55,8 +55,9 @@ Las rutas de código parten de `app/src/main/java/com/example/workoutpoc/`.
 
 - **Qué pasa.** Registras 140 kg, lo corriges a 140 lb y la sesión lo muestra bien. Pero Progreso sigue diciendo «140 kg × 12» y suma 3360 de volumen. El CSV y el agente también reciben kilos.
 - **Evidencia.** Visto en el emulador al corregir una serie y abrir el ejercicio en Progreso. Una prueba desechable confirmó que la exportación, el CSV y las gráficas salen en kilos. Esos cuatro sitios leen la unidad del plan, no la corregida: `exchange/WorkoutResultsExport.kt:53`, `history/HistoryCsv.kt:38`, `catalog/Exposures.kt:53` y `catalog/ExerciseHistory.kt:22`.
+- **Además, la app puede olvidar tu unidad.** Al corregir una serie, guarda lb como preferencia de ese ejercicio. Si el ejercicio todavía no está en el catálogo, no guarda nada y no avisa (`catalog/CatalogRepository.kt:101`). Y el catálogo solo se llena al abrir Progreso → Ejercicios o la pantalla de estancamiento (`catalog/CatalogViewModel.kt:30`). Lo confirmé con una prueba desechable. Le pasa a quien entrena ejercicios nuevos sin pasar por Progreso.
 - **Por qué importa.** 140 lb son 63,5 kg. El agente puede recetarte más del doble de lo que levantaste. También incumple lo acordado en [mejoras del plan](AUTOGYM_MEJORAS_PLAN_Y_ENTRENAMIENTO.md): el contexto debe incluir la unidad corregida.
-- **Propuesta.** Una sola función que diga la unidad real de cada serie, usada en los cuatro sitios y con prueba en cada uno. No hace falta tocar los datos guardados: la unidad correcta ya está ahí. En el editor, aclarar que cambiar de kg a lb no convierte el número.
+- **Propuesta.** Una sola función que diga la unidad real de cada serie, usada en los cuatro sitios y con prueba en cada uno. No hace falta tocar los datos guardados: la unidad correcta ya está ahí. Llenar el catálogo al guardar un programa o aprobar una semana, no al mirar una pantalla. En el editor, aclarar que cambiar de kg a lb no convierte el número.
 - **Esfuerzo:** pequeño. **Prioridad:** alta.
 
 #### 3. Con el teléfono en silencio, el fin del descanso no avisa
@@ -117,9 +118,9 @@ Las rutas de código parten de `app/src/main/java/com/example/workoutpoc/`.
 
 #### 10. En Sesiones, lo útil queda al final
 
-- **Qué pasa.** Cada fila dice «2026-12-22 04:47 · Recomposición (ficticio) · Semana 1 · intento 2 · Día A». Debajo: «Parcial (terminada antes) · 3 completadas · 0 omitidas · 4 sin registro».
-- **Evidencia.** `history/HistoryScreen.kt:230`. El título se arma en `history/SessionHistory.kt:60`.
-- **Propuesta.** «Día A · mar 22 dic» como título y «Semana 1 · 3 de 7 series · 42 min» debajo. El programa, solo si tienes más de uno. La misma fecha en el resto de la app; el respaldo hoy dice «2026-12-23 06:11 GMT».
+- **Qué pasa.** Cada fila dice «2026-12-22 04:47 · Recomposición (ficticio) · Semana 1 · intento 2 · Día A». Debajo: «Parcial (terminada antes) · 3 completadas · 0 omitidas · 4 sin registro». Una sesión completa dice «Completado» dos veces, en el texto y en la etiqueta. Arriba, el tiempo activo se corta desde la primera hora: tres horas se leen «3:00:0».
+- **Evidencia.** `history/HistoryScreen.kt:230`. El título se arma en `history/SessionHistory.kt:60`. El recuadro corta el texto sin avisar (`ui/Components.kt:292`).
+- **Propuesta.** «Día A · mar 22 dic» como título y «Semana 1 · 3 de 7 series · 42 min» debajo. El programa, solo si tienes más de uno. El estado, una sola vez. El tiempo, como «3 h». La misma fecha en el resto de la app; el respaldo hoy dice «2026-12-23 06:11 GMT».
 - **Esfuerzo:** pequeño. **Prioridad:** media.
 
 #### 11. Si Android cierra la app, la notificación no vuelve sola
@@ -138,8 +139,8 @@ Las rutas de código parten de `app/src/main/java/com/example/workoutpoc/`.
 
 #### 13. «12 preguntas del agente» que el agente no hizo
 
-- **Qué pasa.** Hoy pasa de 4 a 12 preguntas pendientes tras el primer entrenamiento. Son preguntas fijas de la app: cuatro generales y una por cada ejercicio sin equipo indicado.
-- **Evidencia.** `questions/PlanningQuestions.kt`; visto con una sesión registrada.
+- **Qué pasa.** Hoy dice 4 preguntas pendientes y, después de mirar Progreso, dice 12. No cambió nada en tu plan. Son preguntas fijas de la app: cuatro generales y una por cada ejercicio sin equipo indicado. Las de equipo aparecen cuando Progreso llena el catálogo, como en el punto 2.
+- **Evidencia.** `questions/PlanningQuestions.kt` y `catalog/CatalogViewModel.kt:30`; lo vi en el emulador: Hoy y Agente dicen 4; abres Progreso → Ejercicios, y los dos dicen 12.
 - **Por qué importa.** Un número que crece solo termina ignorado, y tapa las preguntas que sí importan.
 - **Propuesta.** En Hoy, mostrar solo las que cambian la próxima semana, como «Completa 4 datos para tu plan». Las de equipo, dentro de cada ejercicio y con respuesta en un toque.
 - **Esfuerzo:** pequeño. **Prioridad:** media.
@@ -196,6 +197,7 @@ Las rutas de código parten de `app/src/main/java/com/example/workoutpoc/`.
 | «Iniciar espera» no dice de qué | Sesión | «Máquina ocupada» |
 | Con una sola propuesta pendiente hay que pasar por la lista | Hoy → propuestas | Abrirla directo |
 | «Volver a Programas» y «Cerrar sesión» no dicen lo que hacen | Lector de pantalla y sesión sin empezar | «Volver a Plan» y «Descartar» |
+| En Cuerpo, cualquier cambio dibuja una línea de esquina a esquina: «Masa libre de grasa · sin cambio» sale cayendo | Progreso → Cuerpo (`body/BodyScreen.kt:203`) | Línea plana si el cambio redondea a cero, y una escala mínima |
 | Al importar un plan ves «Revisar intercambio», «PlanOutline» y el JSON completo | Plan → Importar | Mostrar nombre, semanas y objetivo, como con un programa |
 | Un programa importado sin plan no se puede borrar | Plan | Mismo botón que ya tienen los planes |
 | Un año de historial suma cerca de medio segundo al abrir (3,1 s contra 2,2–2,9 s, en emulador) | Inicio | Medir en un teléfono real antes de tocar nada |
@@ -218,7 +220,7 @@ Cada paso es un PR que se puede revisar solo.
 | Paso | Qué incluye | Puntos | Esfuerzo |
 | ---: | --- | --- | --- |
 | 1 | Medir el contexto compacto, en la app y en `mcp/` | 1 | Pequeño |
-| 2 | Unidad corregida en Progreso, CSV y agente | 2 | Pequeño |
+| 2 | Unidad corregida en Progreso, CSV y agente, y catálogo lleno desde el principio | 2, parte del 13 | Pequeño |
 | 3 | Aviso en silencio, límites de ±15 s y recuperar la notificación | 3, 11, 16 | Mediano |
 | 4 | Respaldo antes de borrar, y copias ordenadas | 5 | Mediano |
 | 5 | Pantalla de rescate | 4 | Mediano |
@@ -242,7 +244,7 @@ Cada paso es un PR que se puede revisar solo.
 | Cardio | Emulador: con cronómetro, terminado antes, y sin cronómetro | Bien |
 | Notificación y panel flotante | Emulador: abierta, panel, sin permiso, nombres largos, letra al 200 % | Puntos 3, 11 y 15 |
 | Pantalla de bloqueo | Solo código y pruebas del PR 95 | Sin recorrer |
-| Progreso: Ejercicios, Sesiones, Adherencia, Cuerpo | Emulador, con 3 días y con 52 semanas. No guardé una medición | Puntos 2, 8, 9 y 10 |
+| Progreso: Ejercicios, Sesiones, Adherencia, Cuerpo | Emulador, con 3 días y con 52 semanas. No guardé una medición | Puntos 2, 8, 9 y 10, y detalles |
 | Editar y borrar una sesión pasada | Emulador, girando el teléfono a mitad | Punto 7 |
 | Agente, preguntas y Ajustes | Emulador | Puntos 13 y 18 |
 | Generar semana | Solo hasta el punto en que pide la clave. Nunca puse una | Punto 1 |
