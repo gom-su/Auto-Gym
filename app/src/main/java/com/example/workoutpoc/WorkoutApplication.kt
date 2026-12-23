@@ -49,7 +49,7 @@ class WorkoutApplication : Application() {
             }, sessions = { repository.restore(); repository.archived.value.sessions + repository.state.value },
             outlines = { outlines.restore(); outlines.outlines.value.active },
             weekRecords = { programId, weekId -> repository.restore(); repository.weekRecordCount(programId, weekId) },
-            deleteWeekRecords = { programId, weekId -> repository.restore(); repository.deleteWeekRecords(programId, weekId) })
+            deleteWeekRecords = { programId, weekId -> repetition.deleteRecords(programId, weekId) })
     }
     val outlines: com.example.workoutpoc.planning.PlanOutlineRepository by lazy {
         com.example.workoutpoc.planning.PlanOutlineRepository(DataStoreFactory.create(
@@ -65,6 +65,10 @@ class WorkoutApplication : Application() {
         com.example.workoutpoc.planning.WeekAnnotationRepository(DataStoreFactory.create(
             com.example.workoutpoc.planning.WeekAnnotationsSerializer,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) { dataStoreFile("week-annotations-v1.json") })
+    }
+    /** Repeats a saved week as a new attempt, and clears all of them when the week is replaced (docs/REPEAT_WEEK.md). */
+    val repetition: com.example.workoutpoc.planning.WeekRepetition by lazy {
+        com.example.workoutpoc.planning.WeekRepetition(repository, weekAnnotations)
     }
     val measurements: com.example.workoutpoc.body.MeasurementRepository by lazy {
         com.example.workoutpoc.body.MeasurementRepository(DataStoreFactory.create(

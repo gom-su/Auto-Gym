@@ -66,9 +66,16 @@ fun partialText(hasStrength: Boolean, inProgress: Boolean, strengthDone: Boolean
     else -> "Parcial"
 }
 
+/** One attempt at a saved week. Everything that plans ahead reads the current one; [earlier] keeps how the others went. */
 data class WeekAdherence(val program: TrainingProgram, val week: WeekPlan, val days: List<DayAdherence>,
-                         val measuredSessions: Int = 0, val averageSessionMillis: Long? = null) {
+                         val measuredSessions: Int = 0, val averageSessionMillis: Long? = null,
+                         /** From 1. */
+                         val attempt: Int = 1,
+                         /** The attempts before this one, oldest first; empty for a week that was never repeated. */
+                         val earlier: List<WeekAdherence> = emptyList()) {
     fun count(status: DayStatus) = days.count { it.status == status }
+    /** A repeat where nothing was trained yet: it can still be cancelled. */
+    val cancellable: Boolean get() = attempt > 1 && days.all { it.sessions == 0 }
     /**
      * Nothing is left to wait for: every day has a record or was declared not performed, and no session is running. The
      * program moves on to the next week. Hoy and the next-week brief both read it here, so they never disagree.
@@ -76,23 +83,41 @@ data class WeekAdherence(val program: TrainingProgram, val week: WeekPlan, val d
     val settled: Boolean get() = days.isNotEmpty() && days.none { it.waiting || it.inProgress }
 }
 
-/** IDs of the [settled][WeekAdherence.settled] weeks of [program], as [PlanOutlines.brief] takes them. */
-fun settledWeeks(program: TrainingProgram?, sessions: List<WorkoutState>, annotations: WeekAnnotations): Set<String> =
-    adherence(listOfNotNull(program), sessions, annotations).filter { it.settled }.map { it.week.id }.toSet()
+/**
+ * What the next-week brief needs to know about a program's weeks and the recorded results do not say: which are
+ * [settled][WeekAdherence.settled] and which were repeated, with their current attempt.
+ */
+data class WeekProgress(val settled: Set<String> = emptySet(), val attempts: Map<String, Int> = emptyMap())
+
+fun weekProgress(program: TrainingProgram?, sessions: List<WorkoutState>, annotations: WeekAnnotations): WeekProgress =
+    adherence(listOfNotNull(program), sessions, annotations).let { weeks ->
+        WeekProgress(weeks.filter { it.settled }.map { it.week.id }.toSet(), weeks.filter { it.attempt > 1 }.associate { it.week.id to it.attempt })
+    }
 
 /**
- * Computes adherence for every saved week. A day is COMPLETED when a finished session completed every prescribed
+ * The attempt at a week the user is on. A recorded session counts even when its repeat is not among the annotations, so no
+ * session ever belongs to an attempt that is not shown.
+ */
+fun currentAttempt(programId: String, weekId: String, sessions: List<WorkoutState>, annotations: WeekAnnotations): Int = maxOf(
+    annotations.attempts(programId, weekId),
+    sessions.maxOfOrNull { s -> s.source?.takeIf { it.programId == programId && it.weekId == weekId && s.startedAtMillis != null }?.attempt ?: 1 } ?: 1)
+
+private data class DayKey(val programId: String, val weekId: String, val dayId: String, val attempt: Int)
+
+/**
+ * Computes adherence for every saved week, one entry each: its current attempt, with the earlier ones inside. Only the
+ * sessions and marks of an attempt count for it. A day is COMPLETED when a finished session completed every prescribed
  * set; PARTIAL when some prescribed set was completed (or a session is still in progress); NOT_PERFORMED when the
  * user declared it or its sessions completed nothing; NO_RECORD when nothing at all exists for it.
  */
 fun adherence(programs: List<TrainingProgram>, sessions: List<WorkoutState>, annotations: WeekAnnotations): List<WeekAdherence> {
     val byDay = sessions.filter { it.source != null && it.startedAtMillis != null }.distinctBy { it.sessionId }
-        .groupBy { Triple(it.source!!.programId, it.source.weekId, it.source.dayId) }
-    return programs.flatMap { program -> program.blocks.flatMap { it.weeks }.map { week ->
-        val durations = week.days.flatMap { day -> byDay[Triple(program.id, week.id, day.id)].orEmpty() }
+        .groupBy { DayKey(it.source!!.programId, it.source.weekId, it.source.dayId, it.source.attempt) }
+    fun attempt(program: TrainingProgram, week: WeekPlan, number: Int, earlier: List<WeekAdherence>): WeekAdherence {
+        val durations = week.days.flatMap { day -> byDay[DayKey(program.id, week.id, day.id, number)].orEmpty() }
             .mapNotNull { it.measuredDurationMillis }
-        WeekAdherence(program, week, week.days.map { day ->
-            val list = byDay[Triple(program.id, week.id, day.id)].orEmpty()
+        return WeekAdherence(program, week, week.days.map { day ->
+            val list = byDay[DayKey(program.id, week.id, day.id, number)].orEmpty()
             val prescriptions = day.exercises.flatMap { it.sets }
             val prescribed = prescriptions.count { it.kind == SetKind.WORK }
             // Older session snapshots did not preserve the kind of prescribed warm-ups or approaches.
@@ -115,7 +140,7 @@ fun adherence(programs: List<TrainingProgram>, sessions: List<WorkoutState>, ann
                 fullyDone -> DayStatus.COMPLETED
                 done > 0 || inProgress || list.any { s -> s.cardio.any { it.plannedCardioId != null } } -> DayStatus.PARTIAL
                 list.isNotEmpty() -> DayStatus.NOT_PERFORMED
-                annotations.isNotPerformed(program.id, week.id, day.id) -> DayStatus.NOT_PERFORMED
+                annotations.isNotPerformed(program.id, week.id, day.id, number) -> DayStatus.NOT_PERFORMED
                 else -> DayStatus.NO_RECORD
             }
             val strengthDone = prescribed > 0 && list.any { s -> s.phase == Phase.Completed && !s.endedEarly && completed(s) == prescribed }
@@ -129,7 +154,11 @@ fun adherence(programs: List<TrainingProgram>, sessions: List<WorkoutState>, ann
                 strengthDone = strengthDone, cardioPlanned = cardioPlanned, cardioPending = cardioPending,
                 cardioRecordable = cardioPending && !inProgress && (day.exercises.isEmpty() || missingCardio != null),
                 cardioSessionStart = missingCardio?.startedAtMillis)
-        }, durations.size, durations.takeIf { it.isNotEmpty() }?.let { it.sum() / it.size })
+        }, durations.size, durations.takeIf { it.isNotEmpty() }?.let { it.sum() / it.size }, number, earlier)
+    }
+    return programs.flatMap { program -> program.blocks.flatMap { it.weeks }.map { week ->
+        val current = currentAttempt(program.id, week.id, sessions, annotations)
+        attempt(program, week, current, (1 until current).map { attempt(program, week, it, emptyList()) })
     } }
 }
 

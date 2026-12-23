@@ -1,7 +1,10 @@
 package com.example.workoutpoc.exchange
 
+import com.example.workoutpoc.domain.MAX_WEEK_ATTEMPTS
 import com.example.workoutpoc.domain.SessionComment
 import com.example.workoutpoc.planning.*
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -45,12 +48,18 @@ import java.time.Instant
 /** Legacy demo values are integer tenths of kg. Its load basis was never captured. */
 @Serializable data class DemoSnapshot(val state: DemoStateV1, val loadUnit: String = "KG", val loadBasis: String = "UNSPECIFIED", val loadScale: Int = 10)
 @Serializable enum class PerformanceStatus { COMPLETED, PARTIAL, NOT_PERFORMED, OMITTED }
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable data class SessionResult(
     val id: String, val sessionPlanId: String?, val status: PerformanceStatus,
     val startedAt: String?, val endedAt: String?, val notes: String?,
     val sets: List<SetResult>, val cardio: List<CardioResult>,
     /** Day IDs are only unique within a program; retain the cycle identity when exporting local history. */
-    val programId: String? = null
+    val programId: String? = null,
+    /**
+     * Which attempt at its week the session belongs to, from 1. Written only for a repeat, so a package without repeats
+     * stays as older readers know it (docs/JSON_EXCHANGE.md).
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val weekAttempt: Int = 1
 )
 @Serializable data class SetResult(
     val id: String, val prescriptionId: String?, val exerciseId: String,
@@ -106,6 +115,10 @@ object ExchangeCodec {
                     requireValid(c.outlines.any { it.id == b.outlineId && it.version == b.outlineVersion && it.programId == b.programId },
                         "La próxima semana se refiere a un plan que no está en el contexto.")
                     note(b.message); b.target?.let { t -> requireValid(t.number == b.weekNumber, "Próxima semana incoherente.") }
+                    val attempts = b.referenceAttempts
+                    requireValid(if (attempts == null) b.referenceAttempt == null else attempts.size in 2..MAX_WEEK_ATTEMPTS &&
+                        attempts.map { it.number } == (1..attempts.size).toList() && b.referenceAttempt in 1..attempts.size, "Intentos de la semana de referencia incoherentes.")
+                    attempts?.forEach { a -> a.sessionIds.forEach(::id); a.firstSessionAt?.let(::date); a.lastSessionAt?.let(::date) }
                 }
             }
             ExchangeType.WeekProposal -> {
@@ -123,6 +136,7 @@ object ExchangeCodec {
         unique(r.sessions.map { it.id })
         r.sessions.forEach { s ->
             id(s.id); s.sessionPlanId?.let(::id); s.programId?.let(::id); s.startedAt?.let(::date); s.endedAt?.let(::date); s.notes?.let(::note)
+            requireValid(s.weekAttempt in 1..MAX_WEEK_ATTEMPTS, "Intento de semana fuera de rango.")
             if (s.startedAt != null && s.endedAt != null) requireValid(Instant.parse(s.startedAt) <= Instant.parse(s.endedAt), "Fechas de sesión invertidas.")
             unique(s.sets.map { it.id } + s.cardio.map { it.id })
             s.sets.forEach { set ->

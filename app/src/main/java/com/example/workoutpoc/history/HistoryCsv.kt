@@ -15,7 +15,9 @@ object HistoryCsv {
         "session_id", "started_at", "ended_at", "program", "week", "day", "session_status", "row_type",
         "exercise", "exercise_id", "set_number", "set_status", "load", "unit", "basis", "reps", "rir",
         "prescribed_load", "prescribed_reps", "prescribed_rir", "edited_at", "previous_versions", "notes",
-        "cardio_modality", "duration_seconds", "distance", "distance_unit"
+        "cardio_modality", "duration_seconds", "distance", "distance_unit",
+        // Last, so a sheet built on the earlier columns keeps working.
+        "week_attempt"
     )
 
     fun encode(archived: List<WorkoutState>, current: WorkoutState, nowWallMillis: Long): String {
@@ -26,6 +28,7 @@ object HistoryCsv {
             val session = listOf(s.sessionId, time(s.startedAtMillis), time(s.endedAtMillis), s.source?.programName ?: "Demo",
                 s.source?.weekName ?: "", s.source?.dayName ?: "",
                 summary.status.name + if (summary.inProgress) " (IN_PROGRESS)" else if (summary.endedEarly) " (ENDED_EARLY)" else "")
+            val attempt = s.source?.attempt?.toString() ?: ""
             s.records.forEach { r ->
                 val p = plan[r.index]
                 val done = r.status == SetStatus.COMPLETED
@@ -36,11 +39,11 @@ object HistoryCsv {
                     if (done) r.values.reps.toString() else "", if (done && p.setType == com.example.workoutpoc.domain.SetType.WORK) rir(r.values.rir) else "",
                     if (!p.extra && p.loadPrescribed) tenths(p.weightTenths) else "", if (!p.extra) p.reps.toString() else "",
                     if (!p.extra && p.setType == com.example.workoutpoc.domain.SetType.WORK) rir(p.rir) else "",
-                    time(r.editedAtMillis), r.revisions.size.toString(), r.notes ?: "", "", "", "", "")
+                    time(r.editedAtMillis), r.revisions.size.toString(), r.notes ?: "", "", "", "", "", attempt)
             }
             s.cardio.forEach { c ->
                 rows += session + listOf("cardio") + List(14) { "" } + listOf(c.notes ?: "", c.modality,
-                    c.durationSeconds?.toString() ?: "", c.distanceTenths?.let(::tenths) ?: "", c.distanceUnit?.name ?: "")
+                    c.durationSeconds?.toString() ?: "", c.distanceTenths?.let(::tenths) ?: "", c.distanceUnit?.name ?: "", attempt)
             }
         }
         return rows.joinToString("") { row -> row.joinToString(",", transform = ::field) + "\r\n" }

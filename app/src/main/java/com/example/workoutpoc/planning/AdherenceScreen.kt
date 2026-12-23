@@ -35,6 +35,12 @@ class AdherenceViewModel(application: Application) : AndroidViewModel(applicatio
     fun refresh() = op { load() }
     /** Writes first, then reloads in the same operation, so the screen never shows a state from before the write. */
     fun setNotPerformed(day: DayRef, value: Boolean) = op { app.weekAnnotations.setNotPerformed(day, value); load() }
+    /** Takes back the repeat of a week nobody trained in yet; its earlier attempt is the current one again. */
+    fun cancelRepeat(week: WeekAdherence) = op {
+        val cancelled = app.repetition.cancel(week.program.id, week.week.id, week.attempt); load()
+        mutableUi.value = mutableUi.value.copy(message = if (cancelled) "Repetición de ${week.week.name} cancelada."
+            else "Ya registraste algo en el intento ${week.attempt}; la repetición se conserva.")
+    }
     fun saveGoals(goals: Goals) = op {
         app.weekAnnotations.setGoals(goals); load()
         mutableUi.value = mutableUi.value.copy(message = "Objetivos guardados.")
@@ -63,7 +69,7 @@ class AdherenceViewModel(application: Application) : AndroidViewModel(applicatio
 
 @Composable
 fun AdherenceScreen(ui: AdherenceUiState, onBack: () -> Unit, onRetry: () -> Unit,
-                    onNotPerformed: (DayRef, Boolean) -> Unit, onSaveGoals: (Goals) -> Unit) {
+                    onNotPerformed: (DayRef, Boolean) -> Unit, onCancelRepeat: (WeekAdherence) -> Unit, onSaveGoals: (Goals) -> Unit) {
     AppScreen("Adherencia y objetivos", "Volver a Programas", onBack, backEnabled = !ui.busy, busy = ui.busy, message = ui.message) {
         if (!ui.ready && !ui.busy) item { RetryAction("Reintentar", onRetry, enabled = !ui.busy) }
         ui.progress?.let { p -> item {
@@ -79,18 +85,20 @@ fun AdherenceScreen(ui: AdherenceUiState, onBack: () -> Unit, onRetry: () -> Uni
         item { SupportingText("Completado: todas las series prescritas. Parcial: alguna completada o en curso; el texto indica si falta fuerza o cardio. Cardio completo: al menos el 95% de lo planificado. No realizado: lo declaraste o ninguna serie se completó. Sin registro: no hay datos; no se asume que no entrenaste.",
             small = true) }
         if (ui.weeks.isEmpty()) item { EmptyState("No hay programas guardados.", icon = AppIcons.Library) }
-        ui.weeks.forEach { w ->
+        // A repeated week shows every attempt, oldest first, each with its own days and marks.
+        ui.weeks.flatMap { current -> (current.earlier + current).map { it to current.attempt } }.forEach { (w, attempts) ->
             item {
                 Column(Modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("${w.program.name} · ${w.week.name}", style = MaterialTheme.typography.titleMedium)
+                    Text("${w.program.name} · ${w.week.name}" + if (attempts > 1) " · intento ${w.attempt} de $attempts" else "", style = MaterialTheme.typography.titleMedium)
                     Text(DayStatus.entries.joinToString(" · ") { "${it.label}: ${w.count(it)}" }, style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     w.averageSessionMillis?.let { average ->
                         SupportingText("Duración real promedio: ${com.example.workoutpoc.presentation.measuredTimeLabel(average)} · ${w.measuredSessions} sesiones medidas")
                     }
+                    if (w.cancellable) QuietAction("Cancelar la repetición de ${w.week.name}", { onCancelRepeat(w) }, enabled = !ui.busy)
                 }
             }
-            items(w.days, key = { "${w.program.id}-${w.week.id}-${it.day.id}" }) { d ->
+            items(w.days, key = { "${w.program.id}-${w.week.id}-${w.attempt}-${it.day.id}" }) { d ->
                 ContentCard {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Text(d.day.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -99,10 +107,11 @@ fun AdherenceScreen(ui: AdherenceUiState, onBack: () -> Unit, onRetry: () -> Uni
                     Text("Series prescritas: ${d.completedSets}/${d.prescribedSets} completadas · ${d.omittedSets} omitidas · ${d.unrecordedSets} sin registro" +
                         (if (d.extraSets > 0) " · ${d.extraSets} extra" else "") + (if (d.cardioMinutes > 0) " · cardio ${d.cardioMinutes} min" else ""),
                         style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val ref = DayRef(w.program.id, w.week.id, d.day.id)
+                    val ref = DayRef(w.program.id, w.week.id, d.day.id, w.attempt)
+                    val name = w.week.name + if (attempts > 1) " · intento ${w.attempt}" else ""
                     // Only a day with no session can be declared as not performed; recorded facts take precedence.
                     if (d.sessions == 0) QuietAction(
-                        if (d.status == DayStatus.NOT_PERFORMED) "Quitar «no realizado» de ${w.week.name} · ${d.day.name}" else "Marcar ${w.week.name} · ${d.day.name} como no realizado",
+                        if (d.status == DayStatus.NOT_PERFORMED) "Quitar «no realizado» de $name · ${d.day.name}" else "Marcar $name · ${d.day.name} como no realizado",
                         { onNotPerformed(ref, d.status != DayStatus.NOT_PERFORMED) }, enabled = !ui.busy)
                 }
             }
