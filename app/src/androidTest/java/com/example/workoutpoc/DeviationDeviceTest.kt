@@ -89,9 +89,8 @@ class DeviationDeviceTest {
         awaitState("Extra recorded") { it.phase == Phase.Completed && it.records.size == 3 }
 
         click("Editar serie 2")
-        // On a slow device the first text field found would still be the session comment behind the editor.
-        assertNotNull(device.wait(Until.findObject(By.text("Guardar cambios")), 10_000))
-        val notes = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
+        // By its label: the session under the editor has a field for comments, which is there before the editor opens.
+        val notes = device.wait(Until.findObject(By.clazz("android.widget.EditText").hasDescendant(By.text("Notas"))), 10_000)
         assertNotNull(notes); notes!!.text = "Nota ficticia de dispositivo"
         click("Guardar cambios")
         awaitState("Edited") { it.records[1].notes == "Nota ficticia de dispositivo" && it.records[1].editedAtMillis != null }

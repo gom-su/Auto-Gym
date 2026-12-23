@@ -96,6 +96,8 @@ PendingIntents are explicit and immutable. The receiver and service are not expo
 ./gradlew assembleDebug
 ```
 
+Every pull request also runs the device tests on GitHub, each class on a clean install; they can be started by hand on any branch ([device tests](docs/DEVICE_TESTS.md#on-github)).
+
 Unit tests cover values and limits, set recording, monotonic rest timing, exercise transitions, all seven sets, duplicate prevention, undo, reset, write failures, and file restoration. Host JVM file tests on Windows use DataStore's official Okio backend because FileStorage's `File.renameTo` cannot replace an existing file on Windows ([Android issue 203087070](https://issuetracker.google.com/issues/203087070)). The app uses Android FileStorage; its persistence is also checked on the emulator.
 
 `WorkoutDeviceTest` uses UIAutomator against real SystemUI buttons and the actual WindowManager overlay. It does not replace notification taps with fabricated broadcasts. Permissions are granted through the shell during automated test setup. Results and observed limitations are documented in [docs/VERIFICATION.md](docs/VERIFICATION.md).

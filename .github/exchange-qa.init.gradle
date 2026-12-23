@@ -1,0 +1,6 @@
+// ExchangeFreshInstallTest only runs in an installation with its own application ID, so that it can never touch real data.
+gradle.beforeProject { p ->
+    if (p.path == ':app') {
+        p.afterEvaluate { p.android.defaultConfig.applicationId = 'com.example.workoutpoc.ci.exchangeqa' }
+    }
+}
