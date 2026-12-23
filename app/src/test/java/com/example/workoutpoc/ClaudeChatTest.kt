@@ -83,6 +83,13 @@ class ClaudeChatTest {
         assertEquals("user", message["role"]!!.jsonPrimitive.content)
     }
 
+    @Test fun `a long request is sent whole`() = runBlocking {
+        val request = (1..20_000).joinToString(" ") { "dato-$it" }
+        chat().use { it.send(request) }
+        val content = bodies.single()["messages"]!!.jsonArray.single().jsonObject["content"]!!
+        assertEquals(request, (content as? JsonPrimitive)?.content ?: content.jsonArray.joinToString("") { it.jsonObject["text"]!!.jsonPrimitive.content })
+    }
+
     @Test fun `the next turn replays the conversation unchanged, reasoning blocks included`() = runBlocking {
         chat().use { chat ->
             chat.send("primero")

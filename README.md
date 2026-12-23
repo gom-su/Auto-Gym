@@ -161,7 +161,7 @@ An agent turns your periodization document into a 12-week **plan**: blocks, phas
 
 ### Week proposal review (AG-02, AG-05, AG-06)
 
-Open **Agente > Propuestas de semana** to review week proposals imported through **Intercambio JSON**. Each one shows configurable rule results (blocks and warnings), the changes computed against the base week, and the agent's reasons. It stays pending until you approve or reject it; approval appends the week to the program without replacing anything. See [proposal review](docs/PROPOSAL_REVIEW.md).
+Open **Agente > Propuestas de semana** to review week proposals imported through **Intercambio JSON**. Each one opens with how the week differs from the last one, then every exercise once with its change (before → after), the agent's reason and any warning of your configurable rules. It stays pending until you approve or reject it; approval appends the week to the program without replacing anything. See [proposal review](docs/PROPOSAL_REVIEW.md).
 
 ### Exercise catalog (ENT-08)
 

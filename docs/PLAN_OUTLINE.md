@@ -79,7 +79,7 @@ When the proposal's program has an active plan, [proposal review](PROPOSAL_REVIE
 | Exercise not in the day templates (`OUTLINE_EXERCISE`) | Warning |
 | Deload week with more total sets than the base week (`OUTLINE_DELOAD`) | Warning |
 
-The warnings share one setting, **Fuera de los objetivos del plan**, which can be set to off, warning or block. With a plan, the **base week** for comparisons is the previous week of the plan, skipping deloads, so week 5 is compared with week 3, not with the deload.
+The warnings share one setting, **Fuera de los objetivos del plan**, which can be set to off, warning or block. With a plan, the **base week** for comparisons is the previous week of the plan, skipping deloads, so week 5 is compared with week 3, not with the deload. A week that is already saved keeps its own place in the plan, so its replacement is held to its own block and targets, also when it is the last one of a block or of the plan.
 
 These checks, and the set, load, rep and RIR comparisons with the base week, count **work sets only**. Warm-up and approach sets are prescribed apart, so adding them never looks like extra volume or reps outside the range.
 

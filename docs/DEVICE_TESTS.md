@@ -25,6 +25,12 @@ Compose screens are long lazy lists, so tests must not assume a target is on scr
 
 It sets the PIN `1234` on the device, locks it, taps the real buttons and checks the stored state while the phone stays locked ([behavior](LOCK_SCREEN.md)). The PIN is removed afterwards even when a test fails; if the run is killed, remove it with `adb shell locksettings clear --old 1234`. Run it only on an emulator without a screen lock of its own.
 
+## Week review (`ProposalDeviceTest`, `ReviewFeedbackDeviceTest`, `WeekApprovalSurfaceDeviceTest`, `RegenerateSavedWeekDeviceTest`)
+
+They cover the [review screen](PROPOSAL_REVIEW.md#the-review-screen): importing and approving a proposal, asking for another version without leaving it (with a stand-in for the agent, so no key or network is needed), and comments beside their day, exercise and set.
+
+`RegenerateSavedWeekDeviceTest` generates the last week of a block again from Hoy, corrects it with feedback, cancels, and replaces the saved week. It uses the real stores with a made-up API key and removes everything afterwards, so it is skipped on a device with a key or an active plan of its own.
+
 ## Status (2026-12-23)
 
 Every class was run on its own clean install (API 36 emulator) with `main` at `076b605`; the classes changed since then, by `main` or by these fixes, were run again with `main` at `2a205e0`. All cases pass, except three that are opt-in and skip themselves: `ExchangeFreshInstallTest` and the two watch cases of `SessionSurfaceDeviceTest`. No failure was an app bug. The tests were corrected:

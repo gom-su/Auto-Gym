@@ -29,7 +29,11 @@ import java.io.OutputStream
     /** Each relevant change with its evidence and the agent's reason at decision time (AG-03, AG-07). */
     val explanations: List<ExplainedChange> = emptyList(),
     /** The approval replaced an already saved week (§2); [deletedRecords] are the sessions its replacement removed. */
-    val replacedWeek: Boolean = false, val deletedRecords: Int = 0
+    val replacedWeek: Boolean = false, val deletedRecords: Int = 0,
+    /** What the review showed when it was decided, so the record reads the same later. Empty in older decisions. */
+    val changes: List<WeekChange> = emptyList(),
+    /** Names at decision time of the proposed week and the week it was compared with; null in older decisions. */
+    val weekName: String? = null, val baseName: String? = null
 )
 
 @Serializable data class ProposalState(
@@ -76,7 +80,9 @@ class ProposalRepository(
     private val outlines: suspend () -> List<com.example.workoutpoc.planning.PlanOutline> = { emptyList() },
     /** Recorded sessions of one saved week, and the deletion an approved replacement performs (contract §2). */
     private val weekRecords: suspend (programId: String, weekId: String) -> Int = { _, _ -> 0 },
-    private val deleteWeekRecords: suspend (programId: String, weekId: String) -> Int = { _, _ -> 0 }
+    private val deleteWeekRecords: suspend (programId: String, weekId: String) -> Int = { _, _ -> 0 },
+    /** Times that week was started, 1 unless it was repeated: the replacement deletes the records of all of them. */
+    private val weekAttempts: suspend (programId: String, weekId: String) -> Int = { _, _ -> 1 }
 ) {
     private val mutex = Mutex()
     private val mutableState = MutableStateFlow(ProposalState())
@@ -109,12 +115,15 @@ class ProposalRepository(
         val states = sessions()
         val proposal = pkg.proposal!!
         val replacedRecords = if (replacing) weekRecords(proposal.programId, proposal.week.id) else 0
-        val base = applyRules(proposal, states, replacing, replacedRecords)
+        val replacedAttempts = if (replacing) weekAttempts(proposal.programId, proposal.week.id) else 1
+        val base = applyRules(proposal, states, replacing, replacedRecords, replacedAttempts)
         val explanations = ProposalExplain.explain(base.proposal, base.base, states)
         val unexplained = if (rules.unexplainedChange == Severity.OFF) emptyList() else explanations.filter { it.reason == null }.map {
-            ValidationIssue("UNEXPLAINED_CHANGE", rules.unexplainedChange, "${it.kind.label} sin motivo específico del agente: ${it.summary}")
+            ValidationIssue("UNEXPLAINED_CHANGE", rules.unexplainedChange, "${it.kind.label} sin motivo específico del agente: ${it.summary}",
+                "Cambio sin motivo del agente.", it.exercise, it.exerciseId)
         }
-        return base.copy(issues = base.issues + unexplained, explanations = explanations)
+        return base.copy(issues = base.issues + unexplained, explanations = explanations,
+            changes = WeekChanges.compare(proposal, base.base, explanations))
     }
 
     /**
@@ -127,10 +136,10 @@ class ProposalRepository(
     }
 
     private suspend fun applyRules(proposal: com.example.workoutpoc.exchange.WeekProposal, states: List<com.example.workoutpoc.domain.WorkoutState>,
-                                   replacing: Boolean = false, replacedRecords: Int = 0) =
+                                   replacing: Boolean = false, replacedRecords: Int = 0, replacedAttempts: Int = 1) =
         ProposalRules.evaluate(proposal, programs.library.value, knownExerciseIds(), mutableState.value.rules,
             outlines().find { it.programId == proposal.programId }, states.distinctBy { it.sessionId }.mapNotNull { it.toSessionResult() },
-            replacing, replacedRecords)
+            replacing, replacedRecords, replacedAttempts)
 
     fun decisionFor(importId: String): ProposalDecision? = mutableState.value.decisions.find { it.importId == importId }
 
@@ -205,14 +214,15 @@ class ProposalRepository(
 
     private fun otherVersionDecision(proposalId: String, version: Int) {
         if (mutableState.value.decisions.any { it.proposalId == proposalId && it.version == version })
-            throw ProposalException("Ya existe una decisión para la propuesta $proposalId versión $version importada con otro importId.")
+            throw ProposalException("Ya decidiste sobre esta misma propuesta, importada desde otro archivo.")
     }
 
     private suspend fun record(importId: String, e: ProposalEvaluation, status: DecisionStatus,
                                replacedWeek: Boolean = false, deletedRecords: Int = 0): ProposalDecision {
         val p = e.proposal
         val decision = ProposalDecision(importId, p.id, p.version, status, now(), p.programId, p.blockId, p.week.id,
-            e.warnings.map { it.message }, e.differences, p.differences, p.reasons, e.explanations, replacedWeek, deletedRecords)
+            notices(e.warnings).map { it.record }, e.differences, p.differences, p.reasons, e.explanations, replacedWeek, deletedRecords,
+            e.changes, p.week.name, e.base?.name)
         mutableState.value = store.updateData { it.copy(decisions = it.decisions + decision) }
         return decision
     }

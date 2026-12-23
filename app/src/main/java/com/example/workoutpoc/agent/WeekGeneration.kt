@@ -7,6 +7,7 @@ import com.example.workoutpoc.planning.BriefStatus
 import com.example.workoutpoc.planning.NextWeekBrief
 import com.example.workoutpoc.planning.ProgramValidationException
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.util.UUID
 
@@ -23,6 +24,13 @@ sealed interface GenerationStep {
 object WeekPrompts {
     /** Recorded in the proposal so its origin stays visible in the review and in the decision log. */
     const val SOURCE = "Claude en la app"
+    /** Longest text the person can send: a note, feedback or an answer. What the app adds to it is always sent whole. */
+    const val MAX_NOTE = 2000
+    /** The same content as an export, without the indentation: about half the tokens. */
+    val compact = Json(ExchangeCodec.json) { prettyPrint = false }
+
+    /** The person's words as they are sent; null when there are none. */
+    fun note(raw: String?): String? = raw?.trim()?.take(MAX_NOTE)?.ifBlank { null }
 
     /** Appended to the weekly prompt of docs/AGENT_PROMPTS.md: how to answer when the app, not a person, reads the reply. */
     val IN_APP_MODE = """
@@ -50,12 +58,16 @@ object WeekPrompts {
 
     fun system(weekly: String) = weekly.trimEnd() + "\n\n" + IN_APP_MODE + "\n\n" + MEASUREMENTS
 
-    /** [replaces] is the ID of the saved week a regeneration rewrites; null for a new week. */
-    fun request(contextJson: String, today: String, note: String?, replaces: String? = null) = buildString {
+    /**
+     * [replaces] is the ID of the saved week a regeneration rewrites; null for a new week. [previous] is the pending version
+     * [note] gives feedback on: it goes complete, because the agent corrects it and it is in no other part of the request.
+     */
+    fun request(contextJson: String, today: String, note: String?, replaces: String? = null, previous: WeekProposal? = null) = buildString {
         append(if (replaces == null) "Planifica la próxima semana del plan activo.\n"
             else "Regenera completa la semana que indica nextWeeks: ya está guardada con el ID $replaces. Conserva ese ID de semana; la app la reemplaza al aprobar la propuesta.\n")
         append("Fecha de hoy: $today.\n")
-        note?.let { append("\nNota de la persona para esta semana:\n$it\n") }
+        note(note)?.let { append(if (previous == null) "\nNota de la persona para esta semana:\n$it\n" else "\nFeedback de la persona sobre la versión anterior:\n$it\n") }
+        previous?.let { append("\nVersión anterior, a corregir (no la copies si el feedback pide cambios):\n<version_anterior>\n${compact.encodeToString(it)}\n</version_anterior>\n") }
         append("\nContexto exportado de Auto-Gym (TrainingContext v1):\n<contexto>\n$contextJson\n</contexto>")
     }
 
@@ -95,9 +107,9 @@ class WeekGeneration(
             .also(ExchangeCodec::validate)
     }
 
-    suspend fun start(contextJson: String, today: String, note: String?): GenerationStep {
+    suspend fun start(contextJson: String, today: String, note: String?, previous: WeekProposal? = null): GenerationStep {
         if (brief.status != BriefStatus.READY) throw AgentException(brief.message)
-        return conversation.start(WeekPrompts.request(contextJson, today, note, replaces))
+        return conversation.start(WeekPrompts.request(contextJson, today, note, replaces, previous))
     }
 
     suspend fun answer(answers: List<Pair<AgentQuestion, String>>): GenerationStep = conversation.answer(answers)
