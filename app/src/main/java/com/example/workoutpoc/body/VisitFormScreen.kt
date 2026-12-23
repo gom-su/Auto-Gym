@@ -20,7 +20,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
@@ -87,14 +89,17 @@ internal fun VisitFormScreen(log: MeasurementLog, zone: ZoneId, editing: BodyVis
     var started by rememberSaveable { mutableStateOf(editing != null) }
     LaunchedEffect(Unit) { if (!started) { started = true; requesters.first().requestFocus() } }
 
+    // On a short window (a phone on its side) a pinned button would cover the field being typed: it ends the form instead.
+    val pinned = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } >= 480.dp
+    val saveAction = @Composable {
+        SaveAction(if (editing != null) "Guardar cambios" else if (form.correctsStored) "Actualizar medición" else "Guardar medición",
+            problem = form.visitProblem?.takeIf { showErrors }, enabled = !ui.busy) { save() }
+    }
     // Its own title instead of the tab's: the form is a full screen, without the tab's sections or settings.
     CompositionLocalProvider(LocalTabRoot provides null) {
         AppScreen(if (editing == null) "Nueva medición" else "Corregir medición", "Cancelar y volver a Cuerpo", leave, backEnabled = !ui.busy,
             busy = ui.busy, message = ui.message, drillUp = true,
-            bottomBar = {
-                SaveBar(if (editing != null) "Guardar cambios" else if (form.correctsStored) "Actualizar medición" else "Guardar medición",
-                    problem = form.visitProblem?.takeIf { showErrors }, enabled = !ui.busy) { save() }
-            }) {
+            bottomBar = { BottomBar { if (pinned) saveAction() } }) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     DateRow(form.date, today) { focus.clearFocus(); pickDate = true }
@@ -116,6 +121,7 @@ internal fun VisitFormScreen(log: MeasurementLog, zone: ZoneId, editing: BodyVis
                 }
             }
             item { Details(form, draft) { draft = it } }
+            if (!pinned) item { saveAction() }
         }
     }
 
@@ -143,17 +149,22 @@ private fun KeyboardResizesWindow() {
     }
 }
 
-/** The one save button, pinned over the keyboard or the tab bar, with what is wrong with the visit as a whole. */
+/** Keeps [content], and the end of the form, above the keyboard or the tab bar. */
 @Composable
-private fun SaveBar(text: String, problem: String?, enabled: Boolean, onSave: () -> Unit) {
+private fun BottomBar(content: @Composable () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Box(Modifier.navigationBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().padding(horizontal = Spacing.gutter, vertical = Spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-                PrimaryAction(text, onSave, enabled = enabled)
-            }
+            Box(Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().padding(horizontal = Spacing.gutter)) { content() }
         }
+    }
+}
+
+/** The one save button, with what is wrong with the visit as a whole. */
+@Composable
+private fun SaveAction(text: String, problem: String?, enabled: Boolean, onSave: () -> Unit) {
+    Column(Modifier.padding(vertical = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        PrimaryAction(text, onSave, enabled = enabled)
     }
 }
 

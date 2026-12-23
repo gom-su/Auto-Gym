@@ -14,7 +14,7 @@ Open **Progreso > Cuerpo**. It shows the trends, and below them the visits, newe
 | Músculo | `MUSCLE_MASS`, `PERCENT` | 5–95 %, and at most 100 % together with fat |
 | Grasa visceral | `VISCERAL_FAT`, `RATING` | 1–59 |
 
-- **Typing.** The first field opens selected with the number keyboard up. "Siguiente" selects the next one, and "Listo" on the last one saves. Comma and point both work. The save button stays above the keyboard. Any field can be left empty, but not all four.
+- **Typing.** The first field opens selected with the number keyboard up. "Siguiente" selects the next one, and "Listo" on the last one saves. Comma and point both work. The save button stays above the keyboard; on a short window, such as a phone on its side, it ends the form instead so it never covers the field being typed. Any field can be left empty, but not all four.
 - **Previous values.** Each field starts with its latest value on or before the chosen date, in grey, with its date. It counts only once it has been typed over or accepted with "Siguiente". If any is left unreviewed, saving asks whether it is still the same, and can leave it out. After typing, the line under the name keeps the previous value and the change in view.
 - **Implausible values** are refused with a message that offers the likely number: "812 kg no parece real. ¿Querías decir 81,2?". The ranges are checked on what is typed, never on stored data, so older files always open.
 - **Visceral fat** is the rating a home scale shows. It has no physical unit and is not an area, a mass or a percentage; `RATING` says so in the stored data.
@@ -61,7 +61,16 @@ Interchange v1 now accepts optional `method`, `label`, `fasted`, `timeOfDay`, `d
 
 ## Verification (single form, 2026-12-22, API 36 emulator)
 
-@@VERIF@@
+Run on the branch merged with `main` at `44dd6e3`:
+
+- Unit tests: 377 app and 7 Wear tests run, 0 failures, 1 skipped (the opt-in private test). `BodyVisitTest` (16 cases) covers parsing, ranges, prefill, review, calculated masses, grouping by visit, corrections and trends. `BodyMeasurementTest`, `BackupTest` and `MeasurementContextTest` cover an older file, a backup with and without visceral fat, an unknown metric, and the export and prompt.
+- MCP: 23 tests pass, including visceral fat returned as exported.
+- `assembleDebug` passes. `lintDebug`: 0 errors, 90 warnings, none in `body/`.
+- `BodyMeasurementDeviceTest` (2 cases) and `HomeDeviceTest` pass. The first case fills a visit with the keyboard alone, checks that Save is above the keyboard, reads the visit from disk and finds the note about separate lines per method (the lines themselves are covered by unit tests). The second one answers the question about unreviewed values, corrects the visit and deletes it.
+- Reviewed by eye with synthetic data: light theme; dark theme with font scale 1.3; a 360 × 640 dp window; landscape; rotation with a draft; the date picker, the implausible-value message, a correction with older measures and the delete confirmation. At font scale 1.3 the calculated masses start under the save button while the keyboard is open, and are reached by scrolling.
+- `ExchangeDeviceTest.documentExportReimportIntoCleanStoreAndPreserveSession` fails after its export and import succeed, when it looks for the JSON field (line 134). Unmodified `main` at `8466b7d` fails at the same line, 2 runs of 2.
+
+Not checked: a physical device, TalkBack, and restoring a new backup in an actual older build (the refusal is tested with an unknown metric).
 
 ## Verification of the first version (2026-11-06, API 36 emulator)
 
