@@ -135,6 +135,62 @@ class WorkoutRepository(
         true
     }
 
+    /**
+     * Records a day's planned cardio as done without the timer (see [withCardioDone]). A day already trained gets it in that
+     * session, archived or still open for review; a [cardioOnly] day with none gets a finished session of its own.
+     * Returns null, changing nothing, when the day is being trained, its cardio is already done or it has no session to
+     * complete.
+     */
+    suspend fun recordCardio(source: SessionSource, step: PlannedCardio, cardioOnly: Boolean, seconds: Int, atMillis: Long): CardioReceipt? =
+        mutex.withLock {
+            loadLocked()
+            val sessions = (history.read().sessions + mutableState.value).distinctBy { it.sessionId }.filter {
+                it.belongsTo(source.programId, source.weekId) && it.source?.dayId == source.dayId
+            }
+            if (sessions.any { it.phase.inProgress || (it.cardioPlan.isNotEmpty() && it.plannedCardioComplete) }) return@withLock null
+            val previous = sessionMissingCardio(sessions)
+            val now = clock().wallMillis
+            val saved = previous?.withCardioDone(seconds, now)
+                ?: if (cardioOnly) cardioSession(source, step, seconds, atMillis.coerceAtMost(now), idFactory()) else return@withLock null
+            replaceSessionLocked(saved.sessionId, saved)
+            // That day was loaded but never started: with its cardio recorded, there is nothing left to start.
+            val loaded = mutableState.value
+            if (previous == null && loaded.phase == Phase.Idle && sessions.any { it.sessionId == loaded.sessionId }) {
+                storage.write(WorkoutState())
+                mutableState.value = WorkoutState()
+            }
+            CardioReceipt(saved, previous)
+        }
+
+    /** Takes back [recordCardio]. Returns false, changing nothing, when that session changed or was deleted since. */
+    suspend fun undoCardio(receipt: CardioReceipt): Boolean = mutex.withLock {
+        loadLocked()
+        val id = receipt.saved.sessionId
+        val copies = history.read().sessions.filter { it.sessionId == id } + listOf(mutableState.value).filter { it.sessionId == id }
+        if (copies.isEmpty() || copies.any { it != receipt.saved }) return@withLock false
+        replaceSessionLocked(id, receipt.previous)
+        true
+    }
+
+    /** Writes [next] wherever session [id] is kept, archive or live snapshot; a new one is archived, and null removes it. */
+    private suspend fun replaceSessionLocked(id: String, next: WorkoutState?) {
+        next?.let(WorkoutValidation::validate)
+        val archive = history.read()
+        val live = mutableState.value.sessionId == id
+        val archived = archive.sessions.any { it.sessionId == id }
+        withContext(NonCancellable) {
+            if (archived) history.replace(archive.copy(sessions = archive.sessions.mapNotNull { if (it.sessionId == id) next else it }))
+            else if (!live && next != null) history.archive(next)
+            mutableHistory.value = history.read()
+            if (live) {
+                val state = next ?: WorkoutState()
+                storage.write(state)
+                mutableState.value = state
+            }
+            onWorkoutFinished()
+        }
+    }
+
     /** Adds cardio to the current planned session. Returns false for a stale snapshot. */
     suspend fun addCardio(sessionId: String, revision: Long, entry: CardioEntry): Boolean =
         mutate { reducer.addCardio(it, sessionId, revision, entry) }

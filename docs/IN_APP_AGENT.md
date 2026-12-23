@@ -13,7 +13,7 @@ The key is stored encrypted on the device (Android Keystore) and shown only as i
 
 You need an active plan (**Agente › Planes de periodización**). Only the initial plan is created outside the app from your periodization document and imported ([plans](PLAN_OUTLINE.md)).
 
-1. Open **Generar siguiente semana** from **Agente**, or from **Hoy** when every saved week has records.
+1. Open **Generar siguiente semana** from **Agente**, or from **Hoy** when no saved week has days left: each one has a record or was marked not performed ([closing a week](ADHERENCE.md#closing-a-week)).
 2. **Semana a generar** shows what the app computed: the week number, its block, whether it is a deload, the reference week and its days without records. The button is available only when that week can be planned; if the week is already in the program or the cycle is complete, the card says so.
 3. Optionally write a note for that week (pain, sleep, schedule, your average body weight). It is sent as written.
 4. Tap **Generar semana N**. It usually takes one to three minutes; keep the app open. **Cancelar** stops it and saves nothing.
@@ -22,7 +22,7 @@ You need an active plan (**Agente › Planes de periodización**). Only the init
 
 ## Finish a cycle and generate the next plan
 
-**Hoy** and **Agente** warn during the final week that a new 12-week plan is needed. Finishing the cycle never offers a week 13. After every day of the final week has a record (or an explicit not-performed mark), and no final-week session is running, **Generar nuevo plan de 12 semanas** becomes available. Explicit not-performed marks can also finish the final week: they do not fabricate training sessions or prevent planning the next cycle. Weekly progression still requires real training evidence in its existing brief.
+**Hoy** and **Agente** warn during the final week that a new 12-week plan is needed. Finishing the cycle never offers a week 13. After every day of the final week has a record (or an explicit not-performed mark), and no final-week session is running, **Generar nuevo plan de 12 semanas** becomes available. Explicit not-performed marks can also finish the final week: they do not fabricate training sessions or prevent planning the next cycle. A week closed without any record moves the plan on in the same way, but it is never the reference for progression: the brief keeps the last week with real records, and says which weeks had none.
 
 The request uses `prompts/next-cycle.txt`, the previous cycle's structure, saved training history and body measurements. Claude may ask questions, with the same two-round limit. The app accepts only a validated `PlanOutline` with exactly 12 weeks, version 1, a new plan ID and a new program ID. Known archived IDs cannot be reused. An invalid response gets one correction attempt.
 

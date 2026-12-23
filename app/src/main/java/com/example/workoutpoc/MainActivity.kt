@@ -178,6 +178,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val homeActions by lazy {
+        com.example.workoutpoc.home.HomeActions(homeModel::closeWeek,
+            { week, day, value -> homeModel.setNotPerformed(com.example.workoutpoc.planning.DayRef(week.program.id, week.week.id, day.id), day.name, value) },
+            homeModel::recordCardio, homeModel::undoLast)
+    }
+
     @Composable
     private fun TabContent(nav: AppNavigator, state: WorkoutState, ready: Boolean, error: String?) {
         when (nav.tab) {
@@ -185,8 +191,9 @@ class MainActivity : ComponentActivity() {
                 val home by homeModel.ui.collectAsStateWithLifecycle()
                 // Recomputed on arrival and whenever the session moves on (a set recorded, a session closed).
                 LaunchedEffect(state.sessionId, state.phase, state.records.size) { homeModel.refresh() }
-                com.example.workoutpoc.home.HomeScreen(state, ready, error, home, model::retry, nav::openSession,
-                    { programId, weekId, dayId -> trainDay(programId, weekId, dayId, nav) }) { link ->
+                com.example.workoutpoc.home.HomeScreen(state, ready, error, home, model::retry, { homeModel.clearMessage(); nav.openSession() },
+                    { programId, weekId, dayId -> homeModel.clearMessage(); trainDay(programId, weekId, dayId, nav) }, homeActions) { link ->
+                    homeModel.clearMessage()
                     when (link) {
                         com.example.workoutpoc.home.HomeLink.Plan -> nav.select(Tab.Plan)
                         com.example.workoutpoc.home.HomeLink.Proposals -> nav.open(Destination.Proposals)
