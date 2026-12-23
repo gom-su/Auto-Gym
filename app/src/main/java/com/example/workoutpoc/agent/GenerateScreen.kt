@@ -68,8 +68,8 @@ fun GenerateScreen(
                 if (brief.weekNumber == brief.totalWeeks || brief.referenceWeekNumber == brief.totalWeeks)
                     SupportingText(if (ui.cycleReady) "El ciclo terminó. Debes generar un nuevo plan de 12 semanas."
                         else "Esta es la última semana. Termina de registrar sus días y genera un nuevo plan de 12 semanas.")
-                if (ui.pending > 0) SupportingText((if (ui.pending == 1) "Hay 1 propuesta pendiente" else "Hay ${ui.pending} propuestas pendientes") +
-                    " de este programa. Decídela antes de generar otra.", small = true)
+                if (ui.pending > 0) SupportingText(if (ui.pending == 1) "Hay 1 propuesta pendiente de este programa. Decídela antes de generar otra."
+                    else "Hay ${ui.pending} propuestas pendientes de este programa. Decídelas antes de generar otra.", small = true)
             }
         }
 

@@ -155,8 +155,8 @@ object ProposalRules {
                 else {
                     // Appending must keep the program valid, e.g. no proposal ID may reuse a saved day or set ID.
                     val applied = appliedProgram(proposal, program, plan)!!
-                    if (program == null) differences += "Crea el programa ${applied.name} con el bloque ${plannedBlock!!.name}."
-                    else if (block == null) differences += "Empieza el bloque ${plannedBlock!!.name} del plan."
+                    if (program == null) differences += "Crea el programa ${applied.name} con el ${blockLabel(plannedBlock!!.name, "bloque")}."
+                    else if (block == null) differences += "Empieza el ${blockLabel(plannedBlock!!.name, "bloque")} del plan."
                     try {
                         if (program == null) ProgramCodec.validate(applied)
                         else ProgramMerge.plan(program, applied).conflicts.forEach { add("INTEGRITY", Severity.BLOCKING, it, INTEGRITY_PLAIN) }

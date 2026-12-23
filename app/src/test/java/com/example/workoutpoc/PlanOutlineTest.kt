@@ -117,6 +117,15 @@ class PlanOutlineTest {
         assertTrue(thirteen.blocking.any { it.code == "OUTLINE_COMPLETE" })
     }
 
+    @Test fun `the word block is not said twice`() {
+        assertEquals("Sin registros reales todavía: se planifica la semana 1. ${outline.blocks[0].name}, semana 1 de 4", PlanOutlines.brief(outline, null, emptyList()).message.substringBefore(";"))
+        val plain = outline.copy(blocks = listOf(outline.blocks[0].copy(name = "Base")) + outline.blocks.drop(1))
+        assertTrue(PlanOutlines.brief(plain, null, emptyList()).message.contains(" Bloque Base, semana 1 de 4"))
+        val (program, sessions) = upTo(4)
+        val five = ProposalRules.evaluate(proposal(5), library(program), emptySet(), RuleSettings(), outline, sessions)
+        assertTrue(five.differences.toString(), "Empieza el ${outline.blocks[1].name} del plan." in five.differences)
+    }
+
     @Test fun `reference week is the highest with real records, not merely planned`() {
         val w1 = week(1); val w2 = week(2)
         val program = TrainingProgram(outline.programId, outline.programName, listOf(TrainingBlock("faro-b1", "B1", listOf(w1, w2))))

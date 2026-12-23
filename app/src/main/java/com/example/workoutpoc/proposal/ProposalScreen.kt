@@ -247,7 +247,7 @@ private fun ReviewHeader(evaluation: ProposalEvaluation, decision: ProposalDecis
     val planned = evaluation.plannedWeek.takeIf { decision == null }
     val place = listOfNotNull(evaluation.blockName, planned?.let { "semana ${it.number} de ${evaluation.plannedWeeks}" + if (it.deload) ", de descarga" else "" }).joinToString(", ")
     val base = if (decision == null) evaluation.base?.name else decision.baseName
-    val facts = (decision?.differences ?: evaluation.differences).filter { d -> WEEK_FACTS.any { d.startsWith(it) } }
+    val facts = (decision?.differences ?: evaluation.differences).filter { d -> WEEK_FACTS.any { d.startsWith(it, ignoreCase = true) } }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
