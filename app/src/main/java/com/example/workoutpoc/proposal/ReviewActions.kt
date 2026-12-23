@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.workoutpoc.ui.MaxContentWidth
 import com.example.workoutpoc.ui.SupportingText
@@ -46,11 +47,11 @@ private fun TwoActions(secondary: @Composable (Modifier) -> Unit, primary: @Comp
 @Composable
 private fun Main(text: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean, destructive: Boolean = false) = Button(onClick, modifier.heightIn(min = 52.dp), enabled,
     colors = if (destructive) ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError) else ButtonDefaults.buttonColors(),
-    contentPadding = PaddingValues(horizontal = Spacing.md)) { Text(text) }
+    contentPadding = PaddingValues(horizontal = Spacing.md)) { Text(text, textAlign = TextAlign.Center) }
 
 @Composable
 private fun Other(text: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean = true) =
-    OutlinedButton(onClick, modifier.heightIn(min = 52.dp), enabled, contentPadding = PaddingValues(horizontal = Spacing.md)) { Text(text) }
+    OutlinedButton(onClick, modifier.heightIn(min = 52.dp), enabled, contentPadding = PaddingValues(horizontal = Spacing.md)) { Text(text, textAlign = TextAlign.Center) }
 
 /** Approve or ask for changes on a pending proposal. A saved week with the same identity is replaced in two steps. */
 @Composable
@@ -67,7 +68,7 @@ internal fun DecisionBar(evaluation: ProposalEvaluation, replacing: Boolean, ena
         if (replacing) TwoActions({ Other("Cancelar reemplazo", { onReplacePreview(false) }, it, enabled) }) {
             Main("Confirmar reemplazo y borrar registros", onApprove, it, enabled && evaluation.canApprove, destructive = true) }
         else TwoActions({ Other("Regenerar con feedback", onFeedback, it, enabled) }) {
-            if (exists) Main("Reemplazar semana…", { onReplacePreview(true) }, it, enabled) else Main("Aprobar semana", onApprove, it, enabled && evaluation.canApprove) }
+            if (exists) Main("Reemplazar…", { onReplacePreview(true) }, it, enabled) else Main("Aprobar semana", onApprove, it, enabled && evaluation.canApprove) }
     }
 }
 

@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -84,7 +85,7 @@ private fun ProposalList(state: ProposalState, ui: ProposalUiState, onBack: () -
 
 private fun originText(p: ExchangePackage) = listOfNotNull(p.proposal?.source, isoDateText(p.createdAt)).joinToString(", ")
 
-private fun ProposalDecision.title(pkg: ExchangePackage?, saved: SavedNames) = weekName ?: pkg?.proposal?.week?.name ?: saved.weeks[weekId] ?: "Semana"
+private fun ProposalDecision.title(pkg: ExchangePackage?, saved: SavedNames) = weekName ?: pkg?.proposal?.week?.name ?: saved.weeks[weekId] ?: "Propuesta de semana"
 private fun ProposalDecision.reviewed() = changes.ifEmpty { WeekChanges.fromExplanations(explanations) }
 private fun ProposalDecision.compared() = differences.none { it.startsWith(NO_BASE) }
 
@@ -113,11 +114,14 @@ private fun DecisionRow(d: ProposalDecision, pkg: ExchangePackage?, saved: Saved
         }
         if (open) {
             changes.forEach { c ->
-                Column(Modifier.padding(top = Spacing.sm)) {
-                    Text("${c.name} ${c.direction.label()}", style = MaterialTheme.typography.titleSmall)
-                    c.replaces?.let { Text("En lugar de $it", style = MaterialTheme.typography.bodyMedium) }
-                    ValueChanges(c.values)
-                    c.reason?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                Row(Modifier.padding(top = Spacing.sm), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    DirectionMark(c.direction, Modifier.semantics { contentDescription = c.direction.label() })
+                    Column(Modifier.weight(1f)) {
+                        Text(if (c.exerciseId == null) "Cardio, ${c.name}" else c.name, style = MaterialTheme.typography.titleMedium)
+                        c.replaces?.let { Text("En lugar de $it", style = MaterialTheme.typography.bodyMedium) }
+                        ValueChanges(c.values)
+                        c.reason?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    }
                 }
             }
             DecisionFacts(d)
@@ -246,9 +250,10 @@ private fun ReviewHeader(evaluation: ProposalEvaluation, decision: ProposalDecis
     val facts = (decision?.differences ?: evaluation.differences).filter { d -> WEEK_FACTS.any { d.startsWith(it) } }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text(review.name, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                StatusPill(decision?.status.label(), decision?.status.tone())
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(review.name, Modifier.weight(1f).semantics { heading() },
+                    style = if (review.name.length > 24) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium)
+                Box(Modifier.padding(top = Spacing.xs)) { StatusPill(decision?.status.label(), decision?.status.tone()) }
             }
             if (place.isNotEmpty()) SupportingText(place)
             decision?.let { SupportingText("${it.status.label()} el ${dateTimeText(it.decidedAtMillis)}") }
@@ -267,6 +272,7 @@ private fun ReviewHeader(evaluation: ProposalEvaluation, decision: ProposalDecis
 private fun attention(review: ReviewedWeek, section: (String, @Composable () -> Unit) -> Unit, jump: (Notice) -> Unit) {
     val groups = groupNotices(review.notices)
     if (groups.isEmpty()) return
+    val blocked = groups.any { it.severity == Severity.BLOCKING }
     groups.groupBy { it.severity }.forEach { (severity, list) -> section("attention-$severity") {
         val count = list.sumOf { it.notices.size }
         val blocking = severity == Severity.BLOCKING
@@ -275,18 +281,20 @@ private fun attention(review: ReviewedWeek, section: (String, @Composable () -> 
             contentColor = if (blocking) MaterialTheme.colorScheme.onErrorContainer else x.onWarningContainer) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Icon(if (blocking) AppIcons.Error else AppIcons.Warning, contentDescription = null, Modifier.size(22.dp))
-                Text(if (blocking) "No se puede aprobar todavía" else if (count == 1) "1 aviso, puedes aprobar igual" else "$count avisos, puedes aprobar igual",
+                Text(if (blocking) "No se puede aprobar todavía" else (if (count == 1) "1 aviso" else "$count avisos") + if (blocked) "" else ", puedes aprobar igual",
                     Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             }
             list.forEach { group ->
                 val here = group.notices.filter { it in review.ownNotices }
                 val there = group.notices - here.toSet()
-                here.forEach { NoticeNote(it, text = it.record) }
+                here.forEach { NoticeText(it, it.record) }
                 if (there.isNotEmpty()) Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Ver en la semana") { jump(there.first()) }.heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Column(Modifier.weight(1f)) {
                         Text(group.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text(there.map { it.subject ?: it.text }.distinct().joinToString(", "), style = MaterialTheme.typography.bodyMedium)
+                        val about = there.map { it.subject ?: it.text }.distinct()
+                        // Each one is also next to its exercise below, so a long list only says how many there are.
+                        Text(if (about.size <= 4) about.joinToString(", ") else about.take(3).joinToString(", ") + " y ${about.size - 3} más", style = MaterialTheme.typography.bodyMedium)
                     }
                     Icon(AppIcons.ChevronRight, contentDescription = null)
                 }

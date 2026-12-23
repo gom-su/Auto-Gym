@@ -96,22 +96,29 @@ fun ValueChanges(values: List<ValueChange>) {
 @Composable
 fun NoticeNote(notice: Notice, modifier: Modifier = Modifier, text: String = notice.text) {
     val blocking = notice.severity == Severity.BLOCKING
-    var technical by rememberSaveable(notice.code, notice.text) { mutableStateOf(false) }
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
         color = if (blocking) MaterialTheme.colorScheme.errorContainer else Color.Transparent,
         contentColor = if (blocking) MaterialTheme.colorScheme.onErrorContainer else LocalContentColor.current) {
         Row(if (blocking) Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm) else Modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Icon(if (blocking) AppIcons.Error else AppIcons.Warning, contentDescription = if (blocking) "Bloqueo" else "Aviso", Modifier.padding(top = 1.dp).size(18.dp),
                 tint = if (blocking) LocalContentColor.current else AppTheme.extended.warning)
-            Column {
-                Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                notice.advice?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                notice.technical?.let { exact ->
-                    TextButton({ technical = !technical }, contentPadding = PaddingValues(0.dp), modifier = Modifier.heightIn(min = 48.dp),
-                        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) { Text(if (technical) "Ocultar detalle técnico" else "Ver detalle técnico") }
-                    if (technical) Text(exact, style = MaterialTheme.typography.bodySmall)
-                }
-            }
+            NoticeText(notice, text)
+        }
+    }
+}
+
+@Composable
+internal fun NoticeText(notice: Notice, text: String = notice.text) {
+    var technical by rememberSaveable(notice.code, notice.text) { mutableStateOf(false) }
+    Column {
+        Text(buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(text) }
+            notice.advice?.let { append(" $it") }
+        }, style = MaterialTheme.typography.bodyMedium)
+        notice.technical?.let { exact ->
+            TextButton({ technical = !technical }, contentPadding = PaddingValues(0.dp), modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) { Text(if (technical) "Ocultar detalle técnico" else "Ver detalle técnico") }
+            if (technical) Text(exact, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -133,7 +140,7 @@ fun DayReviewCard(day: ReviewedDay, compared: Boolean, targets: Map<String, Brin
         day.comments.forEach { CommentNote(it) }
         day.notices.forEach { NoticeNote(it, targets[it.dayId]?.let { t -> Modifier.bringIntoViewRequester(t) } ?: Modifier) }
         day.exercises.forEachIndexed { i, ex ->
-            if (i > 0) HorizontalDivider(Modifier.padding(start = 40.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            if (i > 0) RowDivider(compared)
             ExerciseReviewRow(ex, compared, targets[ex.id]?.let { t -> Modifier.bringIntoViewRequester(t) } ?: Modifier, onAsk)
         }
         CardioReviewRow(day, compared, divided = day.exercises.isNotEmpty())
@@ -144,20 +151,25 @@ fun DayReviewCard(day: ReviewedDay, compared: Boolean, targets: Map<String, Brin
 private fun CardioReviewRow(day: ReviewedDay, compared: Boolean, divided: Boolean) {
     val change = day.cardioChange
     if (day.cardio == null && change == null) return
-    if (divided) HorizontalDivider(Modifier.padding(start = 40.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    if (divided) RowDivider(compared)
     Row(Modifier.fillMaxWidth().padding(vertical = Spacing.sm), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        if (compared) DirectionMark(change?.direction) else Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-            Icon(AppIcons.Timer, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Column(Modifier.weight(1f).align(Alignment.CenterVertically)) {
-            Text(unbroken("Cardio · ${day.cardio ?: "ya no hay"}"), style = MaterialTheme.typography.bodyLarge)
+        if (compared) DirectionMark(change?.direction, Modifier.semantics { contentDescription = change?.direction?.label() ?: sameLabel(1) })
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Cardio", style = if (change != null || !compared) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
+            change?.let { ValueChanges(it.values) }
+            Text(unbroken(day.cardio ?: "Ya no hay en este día"), style = MaterialTheme.typography.bodyMedium.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             change?.let { c ->
-                ValueChanges(c.values)
                 if (c.values.isEmpty() || c.replaces != null || c.direction == Direction.REMOVED)
-                    SupportingText(if (c.before.isEmpty()) "Nuevo en este día" else "Antes: ${c.before.joinToString()}")
+                    Text(unbroken(if (c.before.isEmpty()) "Nuevo en este día" else "Antes: ${c.before.joinToString()}"), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
 }
+
+/** Starts under the names, past the marks. */
+@Composable
+private fun RowDivider(compared: Boolean) =
+    HorizontalDivider(Modifier.padding(start = if (compared) 40.dp else 0.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
 /**
  * One exercise. Closed, it answers what changes, why, and what to do in the gym; open, it adds the previous
@@ -191,6 +203,7 @@ private fun ExerciseReviewRow(ex: ReviewedExercise, compared: Boolean, modifier:
                 val reason = ex.reason
                 when {
                     reason != null -> Text(reason, Modifier.padding(top = Spacing.xs), style = MaterialTheme.typography.bodyMedium,
+                        color = if (change == null && compared) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
                     ex.reasonOnDay != null -> SupportingText("Mismo motivo que en ${ex.reasonOnDay}.")
                     // The rule about missing reasons says it already when it is on.

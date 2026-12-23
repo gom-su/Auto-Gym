@@ -71,7 +71,7 @@ class WeekApprovalSurfaceDeviceTest {
             assertEquals(1, device.findObjects(By.text("Tu comentario: Ajustar agarre en B")).size)
             assertNotNull(device.findObject(By.text(unbroken("1 × 8 · 30 kg · RIR 2 · descanso 75 s"))))
             assertNotNull(device.findObject(By.text(unbroken("Aproximación: 1 × 12 · 20 kg · descanso 1 min"))))
-            assertNotNull(device.findObject(By.text(unbroken("Cardio · Bicicleta · 30 min"))))
+            assertNotNull(device.findObject(By.text(unbroken("Bicicleta · 30 min"))))
             val image = File(app.getExternalFilesDir(null), "approval-review.png")
             assertTrue(device.takeScreenshot(image))
             device.executeShellCommand("cp ${image.absolutePath} /sdcard/Download/codex-week-approval.png")

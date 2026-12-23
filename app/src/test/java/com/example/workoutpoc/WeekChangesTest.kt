@@ -56,9 +56,21 @@ class WeekChangesTest {
         assertEquals(listOf("7,5 kg → 16,5 lb"), changes.getValue("lateral").values.text())
         assertEquals(listOf("10 → 9–11 reps"), changes.getValue("row").values.text())
         assertEquals(listOf(Direction.ADJUST, Direction.ADJUST, Direction.ADJUST), listOf("squat", "press", "lateral").map { changes.getValue(it).direction })
+        // Some sets more and others fewer: neither up nor down.
+        assertEquals(Direction.ADJUST, changes.getValue("row").direction)
         // Closer to failure asks for more effort.
         assertEquals(Direction.UP, changes.getValue("calf").direction)
         assertFalse("curl" in changes)
+    }
+
+    @Test fun `a range moves up or down with its ends`() {
+        fun one(id: String, vararg sets: Pair<Int, Int>) = ExercisePrescription(id, "row", "Remo", sets.mapIndexed { i, (reps, rest) -> SetPrescription("$id-$i", reps, 2, PrescribedLoad(40.0, LoadUnit.KG, LoadBasis.TOTAL), rest) })
+        fun change(before: ExercisePrescription, after: ExercisePrescription) = compare(week(1, day("1A", "Día A", before)), proposal(week(2, day("2A", "Día A", after)))).single()
+        val up = change(one("a", 9 to 90, 10 to 90), one("b", 10 to 90, 10 to 90))
+        assertEquals(Direction.UP, up.direction); assertEquals(listOf("9–10 → 10 reps"), up.values.text())
+        val down = change(one("a", 10 to 90, 10 to 90, 8 to 90), one("b", 10 to 90, 8 to 90, 8 to 90))
+        assertEquals(Direction.DOWN, down.direction); assertEquals(listOf("10/10/8 → 10/8/8 reps"), down.values.text())
+        assertEquals(listOf("descanso 90 s → 90 s–3 min"), change(one("a", 10 to 90, 10 to 90), one("b", 10 to 180, 10 to 90)).values.text())
     }
 
     @Test fun `days are matched by name and a moved exercise is compared with its own prescription`() {

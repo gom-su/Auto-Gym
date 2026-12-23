@@ -143,7 +143,10 @@ object WeekChanges {
         }
         values(ChangedField.REPS, "", "reps", b.map { it.reps?.toString() ?: "sin indicar" }, a.map { it.reps?.toString() ?: "sin indicar" }, ::numbers)
         values(ChangedField.RIR, "RIR", "", b.map { rirText(it.rir) }, a.map { rirText(it.rir) }, ::numbers)
-        values(ChangedField.REST, "descanso", "", b.map { restText(it.rest) }, a.map { restText(it.rest) }) { l -> l.distinct().joinToString("/") }
+        values(ChangedField.REST, "descanso", "", b.map { restText(it.rest) }, a.map { restText(it.rest) }) { l ->
+            val seconds = (b + a).associate { restText(it.rest) to (it.rest ?: 0) }
+            l.distinct().sortedBy { seconds.getValue(it) }.let { if (it.size == 1) it.single() else "${it.first()}–${it.last()}" }
+        }
         if (out.isEmpty()) {
             fun lead(ex: ExercisePrescription) = groupSets(ex.sets.filter { it.kind != SetKind.WORK }).joinToString(", ") { it.text }.ifEmpty { "ninguna" }
             if (lead(old) != lead(new)) out += ValueChange(ChangedField.APPROACH, lead(old), lead(new), prefix = "aproximación")
@@ -183,12 +186,19 @@ object WeekChanges {
             if (signs.size == 1) return if (signs.single() > 0) Direction.UP else Direction.DOWN
         }
         val signs = fields.mapNotNull { f -> when (f) {
-            ChangedField.SETS -> sign(b.size.toDouble(), a.size.toDouble())
-            ChangedField.REPS -> sign(b.mapNotNull { it.reps }.maxOrNull()?.toDouble(), a.mapNotNull { it.reps }.maxOrNull()?.toDouble())
-            ChangedField.RIR -> -sign(b.mapNotNull { it.rir }.minOrNull()?.toDouble(), a.mapNotNull { it.rir }.minOrNull()?.toDouble())
-            else -> 0
-        } }.filter { it != 0 }.distinct()
+            ChangedField.SETS -> listOf(a.size.compareTo(b.size))
+            ChangedField.REPS -> trend(b.mapNotNull { it.reps }, a.mapNotNull { it.reps })
+            ChangedField.RIR -> trend(b.mapNotNull { it.rir }, a.mapNotNull { it.rir }).map { -it }
+            else -> null
+        } }.flatten().filter { it != 0 }.distinct()
         return when (signs.singleOrNull()) { 1 -> Direction.UP; -1 -> Direction.DOWN; else -> Direction.ADJUST }
+    }
+
+    /** Which way both ends of a range move: "9–10 → 10" goes up, "10 → 9–11" goes both ways. */
+    private fun trend(before: List<Int>, after: List<Int>): List<Int> {
+        if (before.isEmpty() || after.isEmpty()) return emptyList()
+        val ends = listOf(after.min().compareTo(before.min()), after.max().compareTo(before.max()))
+        return if (ends.any { it != 0 } || before.size != after.size) ends else listOf(after.sum().compareTo(before.sum()))
     }
 
     private fun cardioChange(old: CardioPrescription?, new: CardioPrescription?): WeekChange? = when {

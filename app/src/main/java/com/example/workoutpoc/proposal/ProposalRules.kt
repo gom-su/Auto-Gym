@@ -223,7 +223,7 @@ object ProposalRules {
             }
         }
         proposed.forEach { (id, p) -> if (id !in knownExerciseIds) add("NEW_EXERCISE", settings.newExercise, "${p.name} ($id) no aparece en programas, historial ni catálogo.",
-            "No aparece en tus programas, tu historial ni el catálogo.", id, p.name) }
+            "No está en tus programas, historial ni catálogo.", id, p.name) }
         if (base == null) {
             differences += "Sin semana base guardada en el bloque: no hay comparación de progresión."
         } else {
@@ -258,7 +258,10 @@ object ProposalRules {
             if (differences.isEmpty()) differences += "Sin cambios respecto a ${base.name}."
         }
         return ProposalEvaluation(proposal, base, issues, differences, alreadyApplied, blockName = block?.name ?: plannedBlock?.name,
-            plannedWeek = plan?.weeks?.getOrNull(planPosition(proposal, program, alreadyApplied) - 1), plannedWeeks = plan?.weeks?.size)
+            plannedWeek = plan?.weeks?.getOrNull(PlanOutlines.programWeeks(program).let { saved ->
+                // A version of a saved week belongs in that week's place; the rules above still check it as the next one.
+                saved.indexOfFirst { it.second.id == proposal.week.id }.takeIf { it >= 0 } ?: (planPosition(proposal, program, alreadyApplied) - 1) }),
+            plannedWeeks = plan?.weeks?.size)
     }
 
     /** 1-based place of the proposed week in its plan: its own place once applied, otherwise the next one. */
