@@ -54,6 +54,8 @@ class HomeWeekDeviceTest {
 
     @Before fun prepare() {
         device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); device.pressHome()
+        // Without it, training a day asks for the permission, and Back closes that dialog instead of the session.
+        device.executeShellCommand("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
         runBlocking {
             app.programs.restore(); app.programs.importProgram(program)
             app.weekAnnotations.restore(); app.outlines.restore(); app.repository.restore()

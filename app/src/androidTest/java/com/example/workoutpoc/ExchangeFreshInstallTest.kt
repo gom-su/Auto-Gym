@@ -28,17 +28,12 @@ class ExchangeFreshInstallTest {
         app.programs.restore(); app.repository.restore()
         val programs = app.programs.library.value
         val workout = app.repository.state.value
-        fun click(text: String) {
-            if (!device.wait(Until.hasObject(By.text(text)), 1000))
-                UiScrollable(UiSelector().scrollable(true)).scrollIntoView(UiSelector().text(text))
-            val node = device.wait(Until.findObject(By.text(text)), 8000)
-            assertNotNull("Missing: $text", node); node!!.click(); device.waitForIdle()
-        }
+        fun click(text: String) = device.clickText(text)
         device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); device.executeShellCommand("cmd statusbar collapse")
         app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         device.awaitHome(); device.openTab("Agente"); click("Intercambio JSON"); click("Importar archivo de intercambio")
         device.wait(Until.findObject(By.desc("Show roots")), 3000)?.click()
-        click("Downloads"); click(fileName!!)
+        device.pickerClick("Downloads"); device.pickerClick(fileName!!)
         click("Guardar intercambio")
         assertTrue(device.wait(Until.hasObject(By.textContains("Intercambio guardado")), 8000))
         assertEquals(listOf(expected), app.exchanges.archive.value.packages)

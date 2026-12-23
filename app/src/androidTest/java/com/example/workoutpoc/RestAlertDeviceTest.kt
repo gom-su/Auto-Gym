@@ -33,7 +33,7 @@ class RestAlertDeviceTest {
     private lateinit var previous: Pair<WorkoutState, WorkoutHistory>
     private var session = 0
     private val source = SessionSource("alert-program", "Prueba", "block", "week", "Semana", 1, "day", "Día")
-    private val plan = (1..3).map { PlannedSet("Remo", it, 3, 400, 12, null, "row-$it", "row", restSeconds = REST, setType = SetType.APPROACH) }
+    private val plan = (1..4).map { PlannedSet("Remo", it, 3, 400, 12, null, "row-$it", "row", restSeconds = REST, setType = SetType.APPROACH) }
 
     private fun shell(command: String): String = device.executeShellCommand(command)
 
