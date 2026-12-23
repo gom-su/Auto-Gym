@@ -56,6 +56,24 @@ class StagnationTest {
         assertTrue(r2.alerts.isEmpty()); assertTrue(r2.insufficient.single().reason.contains("al menos 14"))
     }
 
+    @Test fun `a day done again in a repeated week counts once, with its best result`() {
+        fun again(s: WorkoutState, attempt: Int, id: String) = s.copy(sessionId = id, source = s.source!!.copy(attempt = attempt))
+        val same = List(5) { session(1, it * 7, 1000, 5, 2, week = "w1") }.mapIndexed { i, s -> again(s, i + 1, "s1-$i") }
+        val repeated = stagnation(names, same, WeekAnnotations())
+        assertTrue("the plan asked for the same five times", repeated.alerts.isEmpty())
+        assertTrue(repeated.insufficient.single().reason, repeated.insufficient.single().reason.startsWith("Hay 1 exposiciones"))
+        // Without attempts, a day trained twice is still two exposures.
+        assertTrue(stagnation(names, same.map { again(it, 1, it.sessionId) }, WeekAnnotations()).alerts.isNotEmpty())
+
+        val flat = listOf(session(1, 0, 1000, 5, 2), session(2, 7, 1000, 5, 2), session(3, 14, 1000, 5, 2), session(4, 21, 1000, 5, 2), session(5, 28, 1000, 5, 2))
+        val better = again(session(3, 17, 1000, 6, 2), 2, "s3-2")
+        assertTrue("the progress made in the repeat counts", stagnation(names, flat + better, WeekAnnotations()).alerts.isEmpty())
+        val worse = again(session(3, 17, 1000, 4, 2), 2, "s3-2")
+        val alert = stagnation(names, flat + worse, WeekAnnotations()).alerts.single()
+        assertEquals(4, alert.window.size); assertTrue(alert.window.all { it.repsAtTop == 5 })
+        assertTrue(alert.limitations.any { it.startsWith("Hubo semanas repetidas") })
+    }
+
     @Test fun `deloads are excluded, units stay apart and effort limitations are stated`() {
         val sessions = listOf(session(1, 0, 1000, 5, 2), session(2, 7, 1000, 5, 3), session(3, 14, 600, 5, 4, week = "deload"),
             session(4, 21, 1000, 5, null), session(5, 28, 1000, 5, 3), session(6, 35, 1000, 4, 3),

@@ -12,10 +12,12 @@ import kotlinx.coroutines.withContext
 /** What the confirmation says before a session is deleted. */
 data class SessionDeletionPreview(
     val sessionId: String, val weekName: String?, val dayName: String, val startedAtMillis: Long?, val sets: Int, val cardio: Int,
-    /** Status its plan day will show without this session; null when the day is not in a saved program. */
+    /** Status its plan day will show without this session, in the attempt it belongs to; null when the day is not in a saved program. */
     val dayStatusAfter: String?,
     /** Comments written in the session. They are kept for the agent. */
-    val comments: Int
+    val comments: Int,
+    /** Which attempt it belongs to, only when its week was repeated. */
+    val attempt: Int? = null
 )
 
 /**
@@ -31,14 +33,15 @@ class SessionDeletion(private val workout: WorkoutRepository, private val commen
         val sessions = recordedSessions(workout.archived.value.sessions, workout.state.value)
         val session = sessions.find { it.sessionId == sessionId } ?: return null
         val source = session.source
-        val day = source?.let {
+        val week = source?.let {
             adherence(programs.library.value.programs.filter { it.id == source.programId }, sessions - session, annotations.annotations.value)
-                .find { it.week.id == source.weekId }?.days?.find { it.day.id == source.dayId }
+                .find { it.week.id == source.weekId }
         }
-        return SessionDeletionPreview(sessionId, source?.weekName, source?.dayName ?: "Demo", session.startedAtMillis,
+        val day = week?.let { w -> (w.earlier + w).find { it.attempt == source.attempt } }?.days?.find { it.day.id == source.dayId }
+        return SessionDeletionPreview(sessionId, source?.weekLabel, source?.dayName ?: "Demo", session.startedAtMillis,
             session.records.size, session.cardio.size,
             day?.let { if (it.status == DayStatus.PARTIAL) it.partialLabel else it.status.label },
-            comments.log.value.comments.count { it.sessionId == sessionId })
+            comments.log.value.comments.count { it.sessionId == sessionId }, source?.attempt?.takeIf { week != null && week.attempt > 1 })
     }
 
     /**

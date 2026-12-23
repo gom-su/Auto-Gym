@@ -15,9 +15,10 @@ Hoy, Adherencia, exposures, charts, stagnation, phase comparison, CSV, exchange 
 | Data | After deleting |
 | --- | --- |
 | Plan and program | Unchanged. The day can be trained again. |
+| Attempts of a [repeated week](REPEAT_WEEK.md) | Only the attempt the session belongs to changes, and the confirmation says which one. The number of attempts stays, even without its only session; an attempt left empty can be cancelled. |
 | "No realizado" mark | Unchanged, so a marked day shows it again. Otherwise the day shows the status its other sessions give it, or **Sin registro**. |
 | Comments written in the session | Stay in force for the agent, as when a week is replaced (contract §7), with `sessionId = null`. They keep their program, week, day and exercise. |
-| Values suggested from the previous week | Taken from the remaining sessions the next time a day is loaded. A day already loaded, and past sessions, keep the reference they were recorded with. |
+| Values suggested from earlier sessions | Taken from the remaining sessions the next time a day is loaded. A day already loaded, and past sessions, keep the reference they were recorded with. |
 | Proposal decisions, expectations and manual results | Unchanged. An expectation is evaluated again without the session: it can go back to pending or inconclusive. |
 | Exercise catalog | Unchanged, including exercises first seen in that session. |
 | Archived exchange packages, exported files | Unchanged: they are records of what was shared. Importing them never creates sessions. |

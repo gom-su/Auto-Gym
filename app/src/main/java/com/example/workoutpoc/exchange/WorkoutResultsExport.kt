@@ -72,11 +72,11 @@ fun WorkoutState.toSessionResult(): SessionResult? {
         )
     }
     return SessionResult(
-        id = sessionId, sessionPlanId = src.dayId, programId = src.programId,
+        id = sessionId, sessionPlanId = src.dayId, programId = src.programId, weekAttempt = src.attempt,
         status = if (finished && !endedEarly && records.size == plan.size && records.all { it.status == SetStatus.COMPLETED } && plannedCardioComplete)
             PerformanceStatus.COMPLETED else PerformanceStatus.PARTIAL,
         startedAt = iso(startedAtMillis), endedAt = if (finished) iso(endedAtMillis) else null,
-        notes = "Programa ${src.programId} · semana ${src.weekId} v${src.weekVersion} · " +
+        notes = "Programa ${src.programId} · semana ${src.weekId} v${src.weekVersion} · " + (if (src.attempt > 1) "intento ${src.attempt} · " else "") +
             "${records.count { it.status == SetStatus.COMPLETED }} completadas, ${records.count { it.status == SetStatus.SKIPPED }} omitidas, " +
             "${plan.count { it.extra && !it.warmup }} añadidas y ${plan.count { it.warmup }} de aproximación de ${plan.size} posiciones." +
             (if (pausedMillis > 0) " Pausas: ${pausedMillis / 1000} s." else ""),

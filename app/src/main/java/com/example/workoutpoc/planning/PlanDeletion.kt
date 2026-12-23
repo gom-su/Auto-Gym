@@ -43,7 +43,8 @@ class PlanDeletion(
             outlineVersions = (store.active + store.replaced + store.inactive).count { it.programId == programId },
             weeks = program?.blocks?.sumOf { it.weeks.size } ?: 0,
             sessions = archived.count { it.source?.programId == programId } + if (current.source?.programId == programId) 1 else 0,
-            weekAnnotations = annotations.deloads.count { it.programId == programId } + annotations.notPerformed.count { it.programId == programId },
+            weekAnnotations = annotations.deloads.count { it.programId == programId } + annotations.notPerformed.count { it.programId == programId } +
+                annotations.repeats.count { it.programId == programId },
             proposalRecords = decisions.size + proposals.state.value.expectations.count { it.importId in importIds },
             comments = comments.log.value.comments.count { it.programId == programId },
             exchangePackages = exchanges.archive.value.packages.count {

@@ -57,7 +57,7 @@ fun summarize(s: WorkoutState, nowWallMillis: Long, nowElapsed: Long = 0, boot: 
         completed > 0 || inProgress || s.cardio.any { it.plannedCardioId != null } -> DayStatus.PARTIAL
         else -> DayStatus.NOT_PERFORMED
     }
-    val title = s.source?.let { "${it.programName} · ${it.weekName} · ${it.dayName}" } ?: "Demo"
+    val title = s.source?.let { "${it.programName} · ${it.weekLabel} · ${it.dayName}" } ?: "Demo"
     return SessionSummary(s.sessionId, title, s.startedAtMillis, s.endedAtMillis,
         s.activeMillis(ClockSnapshot(nowElapsed, nowWallMillis, boot)), status, inProgress, s.endedEarly,
         completed, omitted, (prescribed - completed - omitted).coerceAtLeast(0),
