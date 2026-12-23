@@ -152,6 +152,9 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
 
     fun refresh() = load(null)
 
+    /** Called when a session is opened: "Sesión borrada…" over another session would read as being about it. */
+    fun clearMessage() { mutableUi.value = mutableUi.value.copy(message = null) }
+
     private fun load(message: String?) {
         if (ui.value.busy) return
         mutableUi.value = mutableUi.value.copy(busy = true, message = message)
@@ -175,7 +178,8 @@ private fun Long.local() = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefaul
 @Composable
 fun HistoryScreen(ui: HistoryUiState, onBack: () -> Unit, onRetry: () -> Unit, onExportCsv: () -> Unit = {},
                   onSaveEdit: (String, com.example.workoutpoc.domain.PastSessionEdit, (Boolean) -> Unit) -> Unit = { _, _, done -> done(false) },
-                  onAskDelete: (String) -> Unit = {}, onCancelDelete: () -> Unit = {}, onConfirmDelete: () -> Unit = {}) {
+                  onAskDelete: (String) -> Unit = {}, onCancelDelete: () -> Unit = {}, onConfirmDelete: () -> Unit = {},
+                  onClearMessage: () -> Unit = {}) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
     // The set tapped in the detail, which the editor opens on; -1 when it was opened with its button.
@@ -223,7 +227,8 @@ fun HistoryScreen(ui: HistoryUiState, onBack: () -> Unit, onRetry: () -> Unit, o
                 TonalAction("Exportar CSV", onExportCsv, enabled = !ui.busy, icon = AppIcons.Download, fill = false)
             }
             items(listed, key = { it.sessionId }) { s ->
-                NavRow("${s.startedAtMillis?.let { format.format(Date(it)) } ?: "sin fecha"} · ${s.title}", { selected = s.sessionId; editing = false },
+                NavRow("${s.startedAtMillis?.let { format.format(Date(it)) } ?: "sin fecha"} · ${s.title}",
+                    { selected = s.sessionId; editing = false; onClearMessage() },
                     supporting = statusLine(s), badge = { StatusPill(s.badgeLabel, s.status.tone()) })
             }
         } else {
