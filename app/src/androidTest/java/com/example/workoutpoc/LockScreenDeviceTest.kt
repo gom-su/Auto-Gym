@@ -201,6 +201,9 @@ class LockScreenDeviceTest {
                 if (text.isShown || state !== set) assertTrue("Text is cut in ${state.phase}", text.measuredHeight <= row.measuredHeight)
                 val button = row.findViewById<TextView>(R.id.compact_complete)
                 if (state !== set) assertEquals("Button text is cut", 0, button.layout.getEllipsisCount(button.lineCount - 1))
+                // The load and repetitions about to be recorded shrink before they are cut.
+                val detail = row.findViewById<TextView>(R.id.compact_detail)
+                if (state === ready) assertEquals("Load or reps are cut", 0, detail.layout.getEllipsisCount(0))
                 val pause = row.findViewById<View>(R.id.compact_pause)
                 if (state.paused == null) assertTrue(pause.width >= (48 * density).toInt() && pause.height >= (48 * density).toInt())
             }

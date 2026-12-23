@@ -36,3 +36,14 @@ Many phones show lock-screen notifications collapsed, so the collapsed row alone
 - **Immediate double tap:** both taps carry the same revision, so the second is stale and the reducer ignores it.
 - **Slower double tap:** the next step's button takes the same place, so the second tap would be valid and could skip the rest that just began. `DoubleTapGuard` ignores step and pause taps from the notification for 800 ms after one was applied. Weight, reps, RIR and +10 s are not limited. Ignored taps are logged as `double tap ignored`.
 - **Lost taps:** the countdown used to be posted every second, and SystemUI rebuilt the buttons each time. The running clock is now a system `Chronometer`, so the notification is posted only when something else changes. `chronometerBase` keeps the reading equal to the app's; `Chronometer` rounds differently from Android 16 on.
+
+## Verification
+
+2026-12-22, API 36 emulator with a PIN, synthetic data:
+
+- `LockScreenDeviceTest` runs a whole session (set, rest, second set, cardio) with pauses from the collapsed row while `isDeviceLocked` stays true; checks double taps 120 and 550 ms apart; the switch off; the channel; and the 48 dp row at font scale 1.3.
+- By hand: rest over and its OK, machine wait, dark theme, expanded view, no repetitions, and an update over the previous version during a session.
+- Lost taps with 80 ms presses during cardio: about 3 of 120 before the system clock (the two that were timed came about 200 ms after a repost), 0 of 80 after. The sample is small.
+- `NotificationLatencyTest`: notification mean 421 ms and overlay 193 ms over 24 taps each, in line with [the earlier figures](NOTIFICATION_LATENCY.md).
+
+Not checked: a physical phone, any Samsung device, and Android versions other than 16. From One UI 7, Samsung shows lock-screen notifications as icons only unless the user chooses cards; an app cannot read that choice, so on Samsung the row in Ajustes says how to change it.
