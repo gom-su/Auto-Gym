@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.example.workoutpoc.data.activePlan
 import com.example.workoutpoc.domain.*
 import com.example.workoutpoc.history.review
+import com.example.workoutpoc.timer.RestAlertBlock
 import com.example.workoutpoc.ui.*
 import com.example.workoutpoc.ui.theme.AppTheme
 import com.example.workoutpoc.ui.theme.Spacing
@@ -38,7 +39,9 @@ fun WorkoutScreen(
     /** Saves a comment for the planned session (contract §7); exerciseId is null for a general comment. */
     onSaveComment: (text: String, exerciseId: String?) -> Unit = { _, _ -> },
     catalog: List<com.example.workoutpoc.catalog.CatalogExercise> = emptyList(),
-    recordEditorRequest: RecordEditorRequest? = null, onConsumeRecordEditorRequest: () -> Unit = {}
+    recordEditorRequest: RecordEditorRequest? = null, onConsumeRecordEditorRequest: () -> Unit = {},
+    /** Why the phone will not vibrate when a rest ends, until the person closes the notice; null when it will. */
+    restAlertBlock: RestAlertBlock? = null, onRestAlertSettings: (RestAlertBlock) -> Unit = {}, onRestAlertRead: (RestAlertBlock) -> Unit = {}
 ) {
     var editing by remember(state.sessionId) { mutableStateOf<Int?>(null) }
     LaunchedEffect(recordEditorRequest, ready) {
@@ -72,6 +75,9 @@ fun WorkoutScreen(
                 if (active) message?.let { Banner(it, tone = Tone.Info) }
                 if (!notificationEnabled) Banner("Notificaciones desactivadas. Puedes registrar aquí; para probar el modo A, habilítalas en Ajustes.",
                     tone = Tone.Warning, action = { TextButton(onClick = onNotificationSettings) { Text("Ajustes de notificaciones") } })
+                // Only planned sessions wait, vibrating, at the end of a rest; the demo moves on by itself.
+                if (!demo && plan.isNotEmpty() && state.phase in listOf(Phase.Idle, Phase.ActiveSet, Phase.Resting))
+                    restAlertBlock?.let { RestAlertBanner(it, onRestAlertSettings, onRestAlertRead) }
                 if (state.phase != Phase.Completed)
                     ModeSection(demo, ready, compact = active, overlayGranted, onNotificationMode, onOverlayMode, overlayFirst)
                 when (state.phase) {
@@ -151,6 +157,18 @@ private fun SessionHeader(state: WorkoutState, plan: List<PlannedSet>, source: S
                 listOfNotNull("${plan.distinctBy { it.exerciseId to it.exercise }.size} ejercicios · ${plan.size} series".takeIf { plan.isNotEmpty() },
                     "${state.cardioPlan.size} de cardio".takeIf { state.cardioPlan.isNotEmpty() }).joinToString(" · "))
     }
+}
+
+/** Told where the session starts and goes on, without stopping it. The actions wrap with a large font. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RestAlertBanner(block: RestAlertBlock, onSettings: (RestAlertBlock) -> Unit, onRead: (RestAlertBlock) -> Unit) {
+    Banner(block.message, tone = Tone.Warning, action = {
+        FlowRow {
+            if (block != RestAlertBlock.NO_VIBRATOR) TextButton(onClick = { onSettings(block) }) { Text("Abrir ajustes") }
+            TextButton(onClick = { onRead(block) }) { Text("Entendido") }
+        }
+    })
 }
 
 /**

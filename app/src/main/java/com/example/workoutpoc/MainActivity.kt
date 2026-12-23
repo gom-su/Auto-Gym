@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -93,6 +94,8 @@ class MainActivity : ComponentActivity() {
     private var notificationEnabled: Boolean by mutableStateOf(false)
     private var overlayGranted: Boolean by mutableStateOf(false)
     private var lockScreenNotices: LockScreenNotices by mutableStateOf(LockScreenNotices.ALLOWED)
+    private val restAlertNotice by lazy { RestAlertNotice(this) }
+    private var restAlertBlock: RestAlertBlock? by mutableStateOf(null)
     private var message: String? by mutableStateOf(null)
     private var pendingMode: String? = null
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -383,6 +386,10 @@ class MainActivity : ComponentActivity() {
     private fun SessionScreen(nav: AppNavigator, state: WorkoutState, ready: Boolean, error: String?) {
         val archived by model.archived.collectAsStateWithLifecycle()
         val sessionCatalog by catalogModel.catalog.collectAsStateWithLifecycle()
+        // Checked when a set or a rest starts and on coming back from the settings or the quick settings panel.
+        LaunchedEffect(state.phase, LocalWindowInfo.current.isWindowFocused) {
+            restAlertBlock = restAlertNotice.toShow(restAlertBlock(this@MainActivity))
+        }
         WorkoutScreen(state, ready, error, notificationEnabled, overlayGranted, message, editorVisible,
                 { editorVisible = false }, { requestMode(WorkoutOverlayService.HIDE) }, ::startOverlay, ::openNotificationSettings, model::retry, { clockSnapshot(this) }, ::dispatch, nav::back, archived.sessions.size, { edit ->
                     lifecycleScope.launch {
@@ -423,7 +430,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }, catalog = sessionCatalog.exercises, recordEditorRequest = recordEditorRequest,
-                onConsumeRecordEditorRequest = { recordEditorRequest = null }, onSaveComment = { text, exerciseId ->
+                onConsumeRecordEditorRequest = { recordEditorRequest = null }, restAlertBlock = restAlertBlock,
+                onRestAlertSettings = { openRestAlertSettings(this, it) },
+                onRestAlertRead = { restAlertNotice.markRead(it); restAlertBlock = null }, onSaveComment = { text, exerciseId ->
                     // Contract §7: the comment is tied to the program, the week and the session it was written in.
                     val source = state.source ?: return@WorkoutScreen
                     lifecycleScope.launch {

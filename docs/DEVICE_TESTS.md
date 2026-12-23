@@ -25,6 +25,10 @@ Compose screens are long lazy lists, so tests must not assume a target is on scr
 
 It sets the PIN `1234` on the device, locks it, taps the real buttons and checks the stored state while the phone stays locked ([behavior](LOCK_SCREEN.md)). The PIN is removed afterwards even when a test fails; if the run is killed, remove it with `adb shell locksettings clear --old 1234`. Run it only on an emulator without a screen lock of its own.
 
+## Rest alert (`RestAlertDeviceTest`)
+
+It changes the ringer, Do Not Disturb and vibration settings and reads what the system did with each vibration ([behavior](REST_ALERT.md)). They are restored afterwards; if the run is killed, use `adb shell cmd audio set-ringer-mode NORMAL`, `cmd notification set_dnd off` and `settings delete system vibrate_on`. Run it only on an emulator.
+
 ## Week review (`ProposalDeviceTest`, `ReviewFeedbackDeviceTest`, `WeekApprovalSurfaceDeviceTest`, `RegenerateSavedWeekDeviceTest`)
 
 They cover the [review screen](PROPOSAL_REVIEW.md#the-review-screen): importing and approving a proposal, asking for another version without leaving it (with a stand-in for the agent, so no key or network is needed), and comments beside their day, exercise and set.
