@@ -84,7 +84,7 @@ fun WorkoutState.toSessionResult(): SessionResult? {
         cardio = cardio.map { c ->
             CardioResult(id = c.id, status = if (c.partial) PerformanceStatus.PARTIAL else PerformanceStatus.COMPLETED, durationSeconds = c.durationSeconds,
                 distance = c.distanceTenths?.let { it / 10.0 }, distanceUnit = c.distanceUnit?.name,
-                notes = listOfNotNull("Modalidad: ${c.modality}.", c.notes).joinToString(" "))
+                notes = listOfNotNull("Modalidad: ${c.modality}.", "Registrado sin cronómetro.".takeIf { c.withoutTimer }, c.notes).joinToString(" "))
         }
     )
 }

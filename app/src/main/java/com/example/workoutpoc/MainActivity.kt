@@ -27,6 +27,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.workoutpoc.domain.*
+import com.example.workoutpoc.notification.LockScreenNotices
+import com.example.workoutpoc.notification.lockScreenNotices
+import com.example.workoutpoc.notification.openLockScreenSettings
 import com.example.workoutpoc.overlay.WorkoutOverlayService
 import com.example.workoutpoc.presentation.*
 import com.example.workoutpoc.timer.*
@@ -89,6 +92,7 @@ class MainActivity : ComponentActivity() {
     private var recordEditorRequest: com.example.workoutpoc.presentation.RecordEditorRequest? by mutableStateOf(null)
     private var notificationEnabled: Boolean by mutableStateOf(false)
     private var overlayGranted: Boolean by mutableStateOf(false)
+    private var lockScreenNotices: LockScreenNotices by mutableStateOf(LockScreenNotices.ALLOWED)
     private var message: String? by mutableStateOf(null)
     private var pendingMode: String? = null
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -114,7 +118,6 @@ class MainActivity : ComponentActivity() {
                 workoutApp.safely { RestTimer(workoutApp.repository).run() }
             }
         }
-        lifecycleScope.launch { workoutApp.safely { workoutApp.settings.restore() } }
         setContent { com.example.workoutpoc.ui.theme.AutoGymTheme { Screens() } }
     }
 
@@ -178,6 +181,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val homeActions by lazy {
+        com.example.workoutpoc.home.HomeActions(homeModel::closeWeek,
+            { week, day, value -> homeModel.setNotPerformed(com.example.workoutpoc.planning.DayRef(week.program.id, week.week.id, day.id), day.name, value) },
+            homeModel::recordCardio, homeModel::undoLast)
+    }
+
     @Composable
     private fun TabContent(nav: AppNavigator, state: WorkoutState, ready: Boolean, error: String?) {
         when (nav.tab) {
@@ -185,8 +194,9 @@ class MainActivity : ComponentActivity() {
                 val home by homeModel.ui.collectAsStateWithLifecycle()
                 // Recomputed on arrival and whenever the session moves on (a set recorded, a session closed).
                 LaunchedEffect(state.sessionId, state.phase, state.records.size) { homeModel.refresh() }
-                com.example.workoutpoc.home.HomeScreen(state, ready, error, home, model::retry, nav::openSession,
-                    { programId, weekId, dayId -> trainDay(programId, weekId, dayId, nav) }) { link ->
+                com.example.workoutpoc.home.HomeScreen(state, ready, error, home, model::retry, { homeModel.clearMessage(); nav.openSession() },
+                    { programId, weekId, dayId -> homeModel.clearMessage(); trainDay(programId, weekId, dayId, nav) }, homeActions) { link ->
+                    homeModel.clearMessage()
                     when (link) {
                         com.example.workoutpoc.home.HomeLink.Plan -> nav.select(Tab.Plan)
                         com.example.workoutpoc.home.HomeLink.Proposals -> nav.open(Destination.Proposals)
@@ -227,7 +237,8 @@ class MainActivity : ComponentActivity() {
                         val historyUi by historyModel.ui.collectAsStateWithLifecycle()
                         com.example.workoutpoc.history.HistoryScreen(historyUi, nav::back, historyModel::refresh,
                             { historyModel.prepareCsv { name -> historyDestination.launch(name) } },
-                            historyModel::saveEdit)
+                            historyModel::saveEdit, historyModel::askDelete, historyModel::cancelDelete,
+                            { historyModel.confirmDelete(exchangeModel::sessionDeleted) }, historyModel::clearMessage)
                     }
                     ProgressSection.Adherencia -> {
                         val adherenceUi by adherenceModel.ui.collectAsStateWithLifecycle()
@@ -269,6 +280,9 @@ class MainActivity : ComponentActivity() {
                 demoAvailable = state.source == null, onDemo = nav::openSession,
                 loggingMode = workoutApp.settings.settings.collectAsStateWithLifecycle().value.loggingMode,
                 onLoggingMode = { mode -> lifecycleScope.launch { workoutApp.safely { workoutApp.settings.setLoggingMode(mode) } } },
+                lockScreenControls = workoutApp.settings.settings.collectAsStateWithLifecycle().value.lockScreenControls,
+                onLockScreenControls = { shown -> lifecycleScope.launch { workoutApp.safely { workoutApp.settings.setLockScreenControls(shown) } } },
+                lockScreenNotices = lockScreenNotices, onLockScreenSettings = { openLockScreenSettings(this) },
                 onBackup = { generateModel.cancel(); nav.open(Destination.Backup) },
                 apiKey = keyUi.key, keyBusy = keyUi.busy, keyMessage = keyUi.message,
                 onSaveKey = generateModel::saveKey, onClearKey = generateModel::clearKey, onGenerate = { nav.open(Destination.Generate) })
@@ -508,6 +522,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         notificationEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
         overlayGranted = Settings.canDrawOverlays(this)
+        lockScreenNotices = lockScreenNotices(this)
     }
 
     private fun requestMode(mode: String) {

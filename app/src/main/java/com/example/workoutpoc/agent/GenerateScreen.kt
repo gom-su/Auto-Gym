@@ -121,9 +121,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.keySection(ui: Genera
     item(key = "api-key") { ApiKeyCard(ui.key, enabled = !ui.busy, onSaveKey, onClearKey) }
 }
 
-/** One card per question: the model's options, the recommended one first, plus a free answer. */
+/** One card per question: the model's options, the recommended one first, plus a free answer. No [onCancel] when the screen has its own. */
 @Composable
-internal fun QuestionsForm(questions: List<AgentQuestion>, enabled: Boolean, onAnswer: (List<String>) -> Unit, onCancel: () -> Unit) {
+internal fun QuestionsForm(questions: List<AgentQuestion>, enabled: Boolean, onAnswer: (List<String>) -> Unit, onCancel: (() -> Unit)?) {
     // The choice per question: an option index, options.size for the free answer, or -1. Saved, so a rotation or a
     // scroll that takes the form off screen does not clear what was already answered.
     var picked by rememberSaveable(questions) { mutableStateOf(List(questions.size) { -1 }) }
@@ -141,6 +141,6 @@ internal fun QuestionsForm(questions: List<AgentQuestion>, enabled: Boolean, onA
         }
         val answers = questions.indices.map(::answerOf)
         PrimaryAction("Enviar respuestas", { onAnswer(answers.filterNotNull()) }, enabled = enabled && answers.none { it == null }, icon = AppIcons.Agent)
-        QuietAction("Cancelar generación", onCancel, enabled = enabled, fill = true)
+        onCancel?.let { QuietAction("Cancelar generación", it, enabled = enabled, fill = true) }
     }
 }

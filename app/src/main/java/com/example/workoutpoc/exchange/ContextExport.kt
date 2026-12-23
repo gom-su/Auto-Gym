@@ -2,6 +2,7 @@ package com.example.workoutpoc.exchange
 
 import com.example.workoutpoc.WorkoutApplication
 import com.example.workoutpoc.planning.PlanOutlines
+import com.example.workoutpoc.planning.settledWeeks
 import com.example.workoutpoc.questions.PlanningQuestions
 import java.time.Instant
 import java.util.UUID
@@ -14,13 +15,14 @@ suspend fun WorkoutApplication.localExchange(type: ExchangeType): ExchangePackag
     programs.restore(); repository.restore()
     val state = repository.state.value
     // Archived and current planned sessions are typed v1 results; the demo keeps its frozen legacy snapshot.
-    val sessions = (repository.archived.value.sessions + state).distinctBy { it.sessionId }.mapNotNull { it.toSessionResult() }
+    val states = (repository.archived.value.sessions + state).distinctBy { it.sessionId }
+    val sessions = states.mapNotNull { it.toSessionResult() }
     val results = TrainingResults(sessions, state.toDemoV1()?.let { DemoSnapshot(it) })
     val context = if (type != ExchangeType.TrainingContext) null else {
         // Phase, goals and rules come only from the user's answers to the planning questions (AG-01); never invented.
         catalog.restore(); planningAnswers.restore()
         val (phase, goals, rules) = PlanningQuestions.context(PlanningQuestions.questions(catalog.catalog.value), planningAnswers.answers.value)
-        outlines.restore(); measurements.restore(); comments.restore()
+        outlines.restore(); measurements.restore(); comments.restore(); weekAnnotations.restore()
         val active = outlines.outlines.value.active
         val saved = programs.library.value.programs
         val inForce = comments.log.value.comments.filter { c -> c.resolvedAtMillis == null && saved.any { it.id == c.programId } }
@@ -29,7 +31,10 @@ suspend fun WorkoutApplication.localExchange(type: ExchangeType): ExchangePackag
         TrainingContext(saved, phase, results.forAgentContext(), rules, goals,
             measurements = measurements.log.value.measurements.sortedBy { it.measuredAtMillis }.map { it.toContextMeasurement() },
             outlines = active,
-            nextWeeks = active.map { o -> PlanOutlines.brief(o, saved.find { it.id == o.programId }, sessions) },
+            nextWeeks = active.map { o ->
+                val program = saved.find { it.id == o.programId }
+                PlanOutlines.brief(o, program, sessions, settledWeeks(program, states, weekAnnotations.annotations.value))
+            },
             previousOutlines = (outlines.outlines.value.inactive + outlines.outlines.value.replaced).distinctBy { it.id to it.version },
             comments = inForce,
             preferredUnits = catalog.catalog.value.exercises.mapNotNull { e ->

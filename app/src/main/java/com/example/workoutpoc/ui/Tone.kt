@@ -20,7 +20,7 @@ fun toneOf(message: String): Tone {
             Regex("no (es|contiene) .*válid").containsMatchIn(m) -> Tone.Error
         any("denegado", "no concedido", "no permite", "desactivad") -> Tone.Warning
         any("ya existe") -> Tone.Info
-        any("guardad", "exportad", "copiad", "eliminad", "verificad", "añadid", "aprobad", "cread", "ampliad", "importad",
+        any("guardad", "exportad", "copiad", "eliminad", "borrad", "verificad", "añadid", "aprobad", "cread", "ampliad", "importad",
             "revocada", "correctamente") -> Tone.Success
         else -> Tone.Info
     }

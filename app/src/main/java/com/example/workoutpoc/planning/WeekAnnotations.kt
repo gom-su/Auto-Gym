@@ -59,9 +59,11 @@ object WeekAnnotationsSerializer : Serializer<WeekAnnotations> {
 }
 
 class WeekAnnotationRepository(private val store: DataStore<WeekAnnotations>) {
-    suspend fun setNotPerformed(day: DayRef, value: Boolean) = mutex.withLock {
+    suspend fun setNotPerformed(day: DayRef, value: Boolean) = setNotPerformed(listOf(day), value)
+    /** Marks or unmarks several days in one write, so a week is closed (or reopened) whole or not at all. */
+    suspend fun setNotPerformed(days: List<DayRef>, value: Boolean) = mutex.withLock {
         mutable.value = store.updateData { a ->
-            if (value == (day in a.notPerformed)) a else a.copy(notPerformed = if (value) a.notPerformed + day else a.notPerformed - day)
+            a.copy(notPerformed = if (value) (a.notPerformed + days).distinct() else a.notPerformed - days.toSet())
         }
     }
     suspend fun setGoals(goals: Goals) = mutex.withLock {

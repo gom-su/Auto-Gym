@@ -294,8 +294,7 @@ class WorkoutReducer(private val defaultPlan: List<PlannedSet>) {
         val run = s.cardioRun ?: return s
         val step = requireNotNull(s.currentCardio)
         val elapsed = (run.activeMillis(now, s.clockHold) / 1000).coerceAtMost(604_800).toInt()
-        val id = generateSequence(s.revision) { it + 1 }.map { "cardio-$it" }.first { id -> s.cardio.none { it.id == id } }
-        val entry = CardioEntry(id = id, modality = step.modality, durationSeconds = elapsed,
+        val entry = CardioEntry(id = s.newCardioId(), modality = step.modality, durationSeconds = elapsed,
             distanceTenths = null, distanceUnit = null, notes = null, recordedAtMillis = now.wallMillis,
             plannedCardioId = step.stepId, partial = !cardioIsDone(elapsed, step.plannedSeconds))
         return s.copy(cardio = s.cardio + entry, cardioRun = null)

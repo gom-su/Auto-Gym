@@ -12,6 +12,7 @@ import com.example.workoutpoc.planning.BriefStatus
 import com.example.workoutpoc.planning.NextWeekBrief
 import com.example.workoutpoc.planning.PlanOutline
 import com.example.workoutpoc.planning.PlanOutlines
+import com.example.workoutpoc.planning.settledWeeks
 import com.example.workoutpoc.proposal.digest
 import com.example.workoutpoc.workoutApp
 import kotlinx.coroutines.CancellationException
@@ -230,7 +231,10 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
             val states = (app.repository.archived.value.sessions + app.repository.state.value).distinctBy { it.sessionId }
             val sessions = states.mapNotNull { it.toSessionResult() }
             val summary = HomePlanner.summary(app.programs.library.value.programs, app.outlines.outlines.value.active, states, app.weekAnnotations.annotations.value)
-            Triple(active, active?.let { o -> PlanOutlines.brief(o, app.programs.library.value.programs.find { it.id == o.programId }, sessions) }, summary.cycleComplete)
+            Triple(active, active?.let { o ->
+                val program = app.programs.library.value.programs.find { it.id == o.programId }
+                PlanOutlines.brief(o, program, sessions, settledWeeks(program, states, app.weekAnnotations.annotations.value))
+            }, summary.cycleComplete)
         }
         app.proposals.restore(); app.exchanges.restore()
         val decided = app.proposals.state.value.decisions.map { it.importId }.toSet()

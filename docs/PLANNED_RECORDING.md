@@ -60,12 +60,26 @@ These features apply to planned sessions only; the demo rejects them.
   - They export as v1 `CardioResult` with the modality in the notes.
 - **Partial sessions:** **Terminar entrenamiento** ends early. Status is `PARTIAL` unless every position was completed.
 
+### Planned cardio without the timer
+
+**Registrar cardio sin cronómetro** on **Hoy** records a day's planned cardio that was already done. The planned duration is filled in, so the usual case is one tap on **Guardar**. It is offered for a cardio-only day, and for a day whose sets were trained but whose cardio is missing (in the day's card, and as **Falta el cardio de Día A** under Pendiente, also after the week is over and until the next one has records).
+
+| Day | What is stored |
+| --- | --- |
+| Cardio only, no session yet | A new archived session that starts at the chosen date (today by default). It has no end and no timeline, because neither was measured. |
+| Already has a finished session without its cardio | The planned step is filled in that same session, archived or still open for review. Its sets, start, end and measured times do not change. A shorter entry of the step is replaced and marked as edited. |
+
+- One session per training day keeps adherence, history and the weekly session count as they are with the timer. If the session was closed early only because of its cardio, it stops counting as ended early.
+- The entry carries `withoutTimer: true` (false in older files). The 95% rule applies: a shorter duration is saved as partial. Correcting it later in **Progreso › Sesiones** never adds time to the measured timeline. Distance and notes can be added there.
+- History shows the date and the duration. Active time and end are empty for a session of this kind. In v1 results the cardio notes say "Registrado sin cronómetro".
+- **Deshacer** restores the previous session, or removes the new one, unless it changed since.
+
 An interruption at any point restores from `workout.json` exactly (sets, cardio, pause mark, rest deadline). Restore validates cardio ranges and identities, that a pause exists only during an active set or rest, and that warm-ups are extra sets.
 
 ## Session safety and archive
 
 - A session in progress (active set or rest) is never replaced. **Entrenar este día** refuses with a message until it is finished or closed.
-- Before a finished session is replaced by another day, or any session with confirmed sets is closed or reset, it is archived to `history-v1.json`. A session closed before completion is archived as ended early. Archiving happens before the live snapshot is replaced. It is idempotent by session ID, so a crash between the two steps can never duplicate or lose a session.
+- Before a finished session is replaced by another day, or any session with confirmed sets is closed or reset, it is archived to `history-v1.json`. A session closed before completion is archived as ended early. Archiving happens before the live snapshot is replaced. It is idempotent by session ID, so a crash between the two steps can never duplicate or lose a session. Only the user can remove one, with **Borrar sesión** in its detail ([deleting a session](SESSION_DELETION.md)).
 - `workout.json` keeps its pre-ENT-04 shape as a subset, so older demo snapshots restore unchanged. Both files are validated against their own plan (indices, ranges, units, RIR) on restore. Corrupt files report errors and are never reset to empty.
 
 History browsing, warmups, cardio and pauses are separate requirements (ENT-06); archiving guarantees that confirmed sets are kept.

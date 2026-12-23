@@ -1,6 +1,26 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="64dp" android:orientation="horizontal" android:gravity="center_vertical" android:baselineAligned="false" android:background="@android:color/transparent">
-    <TextView android:id="@+id/compact_title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end" android:textColor="@color/notification_text" android:textSize="12sp"/>
-    <TextView android:id="@+id/compact_countdown" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="6dp" android:textColor="@color/notification_text" android:textStyle="bold" android:visibility="gone"/>
-    <TextView android:id="@+id/compact_complete" style="@style/NotificationControl" android:layout_width="84dp" android:text="Completar" android:textSize="11sp" android:background="@drawable/notification_primary"/>
-    <TextView android:id="@+id/compact_edit" style="@style/NotificationControl" android:layout_width="48dp" android:text="Editar" android:textSize="12sp"/>
+<!-- The collapsed row, which is all many lock screens show. Android 12+ clips it to 48 dp, so nothing may be taller. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical" android:baselineAligned="false" android:background="@android:color/transparent">
+    <FrameLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp">
+        <LinearLayout android:id="@+id/compact_step" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical" android:baselineAligned="false">
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginEnd="4dp" android:orientation="vertical">
+                <TextView android:id="@+id/compact_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:textColor="@color/notification_text" android:textStyle="bold" android:textSize="13sp"/>
+                <TextView android:id="@+id/compact_detail" android:layout_width="match_parent" android:layout_height="19dp" android:includeFontPadding="false" android:gravity="center_vertical" android:layout_marginTop="1dp" android:maxLines="1" android:ellipsize="end" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="12sp" android:textColor="@color/notification_text" android:visibility="gone"/>
+                <Chronometer android:id="@+id/compact_countdown" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/notification_text" android:textStyle="bold" android:textSize="20sp" android:fontFeatureSettings="tnum" android:visibility="gone"/>
+            </LinearLayout>
+            <TextView android:id="@+id/compact_complete" style="@style/NotificationControl" android:layout_width="88dp" android:paddingStart="4dp" android:paddingEnd="4dp" android:maxLines="2" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="13sp" android:text="Completar" android:background="@drawable/notification_primary"/>
+        </LinearLayout>
+        <!-- A work set cannot be completed without its RIR, so the row asks for it. The label sits over the chips' touch area. -->
+        <FrameLayout android:id="@+id/compact_rir" android:layout_width="match_parent" android:layout_height="48dp" android:visibility="gone">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:baselineAligned="false">
+                <TextView android:id="@+id/compact_rir0" style="@style/NotificationRirChip" android:text="0"/>
+                <TextView android:id="@+id/compact_rir1" style="@style/NotificationRirChip" android:text="1"/>
+                <TextView android:id="@+id/compact_rir2" style="@style/NotificationRirChip" android:text="2"/>
+                <TextView android:id="@+id/compact_rir3" style="@style/NotificationRirChip" android:text="3"/>
+                <TextView android:id="@+id/compact_rir4" style="@style/NotificationRirChip" android:text="4+"/>
+            </LinearLayout>
+            <TextView android:id="@+id/compact_rir_label" android:layout_width="match_parent" android:layout_height="15dp" android:layout_marginStart="2dp" android:includeFontPadding="false" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:textColor="@color/notification_text" android:textSize="11sp" android:text="Selecciona el RIR"/>
+        </FrameLayout>
+    </FrameLayout>
+    <ImageView android:id="@+id/compact_pause" style="@style/NotificationControl" android:src="@drawable/ic_notification_pause" android:scaleType="center" android:contentDescription="Pausar sesión" android:visibility="gone"/>
+    <TextView android:id="@+id/compact_edit" style="@style/NotificationControl" android:text="Editar" android:textSize="12sp" android:visibility="gone"/>
 </LinearLayout>

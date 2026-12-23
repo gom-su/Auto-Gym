@@ -76,6 +76,12 @@ class ExchangeViewModel(application: Application) : AndroidViewModel(application
     }
     fun select(data: ExchangePackage) { if (!ui.value.busy) mutableUi.value = mutableUi.value.copy(preview = data, message = null, signedBy = null, envelope = null) }
     fun cancel() { if (!ui.value.busy) mutableUi.value = mutableUi.value.copy(preview = null, message = null, signedBy = null, envelope = null) }
+    /** Closes a review prepared before [sessionId] was deleted: it still carries the session and must not be shared. */
+    fun sessionDeleted(sessionId: String) {
+        val data = ui.value.preview ?: return
+        val results = data.results ?: data.context?.history ?: return
+        if (results.sessions.any { it.id == sessionId } || results.demo?.state?.sessionId == sessionId) cancel()
+    }
     fun save() = operation {
         ui.value.envelope?.let { envelope ->
             // Re-verify and record the nonce atomically; a replay or revoked key is rejected even after preview.

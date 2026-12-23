@@ -208,7 +208,7 @@ private fun ProposalDetail(state: ProposalState, ui: ProposalUiState, importId: 
         if (questions != null) section("questions") {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 SectionHeader("Preguntas de Claude", supporting = "Las necesita para rehacer esta semana.")
-                QuestionsForm(questions, enabled = !generation.busy, regeneration.answer, regeneration.stop)
+                QuestionsForm(questions, enabled = !generation.busy, regeneration.answer, onCancel = null)
             }
         }
         section("header") { ReviewHeader(evaluation, decision, review) }
