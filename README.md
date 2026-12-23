@@ -103,6 +103,7 @@ Unit tests cover values and limits, set recording, monotonic rest timing, exerci
 ## Experiment limitations
 
 - The expanded notification provides weight, reps, RIR, and completion controls within 232 dp; the compact view uses 48 dp for the next step and pause, also on a locked phone ([docs/LOCK_SCREEN.md](docs/LOCK_SCREEN.md)). Android decorates and constrains RemoteViews ([documentation](https://developer.android.com/develop/ui/views/notifications/custom-notification)). If a manufacturer clips controls, the bottom sheet and overlay offer the same operations. Not every font or display configuration is guaranteed to fit all controls.
+- The end of a rest only vibrates, without sound. It is an alarm vibration, so it also works in silent mode; if the phone will drop it, the session says so once ([docs/REST_ALERT.md](docs/REST_ALERT.md)).
 - There is no exact alarm or wake lock. If the CPU is suspended, the transition may run after the device wakes. It is calculated from the actual deadline and does not drift because ticks were missed. A native countdown may reach zero before the process runs again.
 - Android or the user may terminate the process or service. Indefinite background execution is not guaranteed. Returning to the app restores the session and reconciles rest state; tap a mode button to reactivate the service. Force-stop removes the UI surfaces but does not delete the session file.
 - Android can hide overlays on sensitive screens. The controls must respect that protection. The panel does not take input focus or open a keyboard.

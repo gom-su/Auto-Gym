@@ -68,6 +68,7 @@ Las rutas de código parten de `app/src/main/java/com/example/workoutpoc/`.
 - **Propuesta.** Pedir la vibración como alarma, igual que en el reloj, y dar en Ajustes la opción de sumar un sonido corto. Si el teléfono tiene la vibración apagada, decirlo una vez al empezar.
 - **Sin comprobar.** Con la pantalla apagada y el ahorro de batería forzado, la vibración sí llegó en el emulador. Un teléfono real puede dormirse más; el propio `README.md` lo reconoce. Vale la pena probarlo en el Samsung.
 - **Esfuerzo:** pequeño. **Prioridad:** alta.
+- **Estado (2026-12-23).** Resuelto, salvo el sonido opcional, que queda por decidir. La vibración se pide como alarma y llega también en silencio; si el teléfono la va a descartar, la sesión lo dice una vez. Falta probarlo en un teléfono físico. Ver [fin del descanso](../REST_ALERT.md).
 
 #### 4. Un solo archivo dañado bloquea la app y también el rescate
 
