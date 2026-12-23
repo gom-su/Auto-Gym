@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.workoutpoc.wearprotocol.PanelAction
+import com.example.workoutpoc.wearprotocol.PanelChange
 import com.example.workoutpoc.wearprotocol.PanelControl
 import com.example.workoutpoc.wearprotocol.PanelMode
 import com.example.workoutpoc.wearprotocol.PanelSnapshot
@@ -85,6 +86,40 @@ class WearPanelDeviceTest {
         }
         compose.onNodeWithText("Última serie").assertIsDisplayed()
         compose.onNodeWithText("Guardar cambios").assertIsNotEnabled()
+    }
+
+    @Test
+    fun anotherExerciseStandsApartAndNewValuesCarryTheirDifference() {
+        val row = WatchSet(0, "Remo", 3, 3, "Trabajo", WatchSetValues(400, 12, 2), WatchLoadUnit.KG, 25, 3000, 30, requiresRir = true, editable = true)
+        val pull = row.copy(index = 1, exercise = "Jalón al pecho", number = 1, values = WatchSetValues(450, 10, 2), editable = false)
+        val rest = PanelSnapshot(sessionId = "workout", revision = 5, mode = PanelMode.REST, title = "Descanso",
+            controls = listOf(PanelControl(PanelAction.REST_SKIP, "Saltar descanso")),
+            watch = WatchWorkout(lastSet = row, nextTitle = pull.exercise, nextDetail = "45 kg total · 10 reps"),
+            change = PanelChange(newStep = true, label = "Cambia el ejercicio"))
+        val state = mutableStateOf(WearPanelState(snapshot = rest, connected = true, timerText = "01:30"))
+        compose.setContent {
+            AutoGymWatchPanel(state = state.value, onAction = { _, _ -> }, onRefresh = {}, onLoadSummary = {}, onClose = {})
+        }
+        compose.onNodeWithText("Cambia el ejercicio").assertIsDisplayed()
+        compose.onNodeWithText("Jalón al pecho").assertIsDisplayed()
+        compose.onNodeWithText("Saltar").assertIsDisplayed()
+
+        val set = PanelSnapshot(sessionId = "workout", index = 1, revision = 6, mode = PanelMode.SET, title = pull.exercise,
+            watch = WatchWorkout(activeSet = pull, lastSet = row), change = PanelChange(newStep = true, label = "Otro ejercicio"))
+        compose.runOnIdle { state.value = state.value.copy(snapshot = set) }
+        compose.onNodeWithText("Otro ejercicio").assertIsDisplayed()
+
+        // The same exercise again: no label, only the difference next to the value that changed.
+        val heavier = set.copy(index = 2, revision = 7, watch = WatchWorkout(activeSet = pull.copy(index = 2, number = 2), lastSet = row),
+            change = PanelChange(label = "Ahora", loadDelta = "+5 kg"))
+        compose.runOnIdle { state.value = state.value.copy(snapshot = heavier) }
+        compose.onNodeWithText("Otro ejercicio").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Carga 45 kg, +5 kg").assertIsDisplayed()
+        compose.onNodeWithContentDescription("10 repeticiones").assertIsDisplayed()
+
+        // An older phone sends no change: the panel looks as it did.
+        compose.runOnIdle { state.value = state.value.copy(snapshot = heavier.copy(change = null)) }
+        compose.onNodeWithContentDescription("Carga 45 kg").assertIsDisplayed()
     }
 
     @Test

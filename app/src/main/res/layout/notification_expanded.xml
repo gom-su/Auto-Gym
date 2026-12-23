@@ -1,6 +1,17 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@android:color/transparent">
-    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="2" android:textSize="14sp" android:textStyle="bold" android:textColor="@color/notification_text"/>
-    <TextView android:id="@+id/rest_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="3" android:textSize="12sp" android:textColor="@color/notification_text" android:visibility="gone"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:baselineAligned="false">
+        <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:maxLines="2" android:ellipsize="end" android:textSize="14sp" android:textStyle="bold" android:textColor="@color/notification_text"/>
+        <Chronometer android:id="@+id/countdown" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="4dp" android:includeFontPadding="false" android:maxLines="1" android:textSize="24sp" android:textStyle="bold" android:fontFeatureSettings="tnum" android:textColor="@color/notification_text" android:visibility="gone"/>
+    </LinearLayout>
+    <!-- Another exercise or cardio. On its first set this block is the heading and the title above is hidden. -->
+    <LinearLayout android:id="@+id/change" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="4dp" android:orientation="vertical" android:visibility="gone">
+        <TextView android:id="@+id/change_label" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:gravity="center_vertical" android:drawablePadding="4dp" android:drawableTint="@color/notification_selected" android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textStyle="bold" android:textColor="@color/notification_selected"/>
+        <TextView android:id="@+id/change_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end" android:textSize="18sp" android:textStyle="bold" android:textColor="@color/notification_text"/>
+        <TextView android:id="@+id/change_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:textSize="13sp" android:textColor="@color/notification_text"/>
+        <TextView android:id="@+id/change_preparation" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end" android:textSize="12sp" android:textColor="@color/notification_text"/>
+    </LinearLayout>
+    <!-- The next set of the same exercise, with the accent only on what changes. -->
+    <TextView android:id="@+id/rest_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="4dp" android:maxLines="3" android:textSize="13sp" android:textColor="@color/notification_text" android:visibility="gone"/>
     <LinearLayout android:id="@+id/set_controls" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
         <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical" android:baselineAligned="false">
             <TextView android:id="@+id/weight_minus" style="@style/NotificationControl" android:layout_width="32dp" android:text="−" android:contentDescription="Reducir peso"/>
@@ -20,7 +31,6 @@
         </LinearLayout>
         <TextView android:id="@+id/complete" style="@style/NotificationControl" android:layout_height="40dp" android:layout_width="match_parent" android:background="@drawable/notification_primary" android:text="Completar serie"/>
     </LinearLayout>
-    <Chronometer android:id="@+id/countdown" android:layout_width="match_parent" android:layout_height="36dp" android:gravity="center" android:textSize="24sp" android:textStyle="bold" android:textColor="@color/notification_text" android:visibility="gone"/>
     <LinearLayout android:id="@+id/rest_controls" android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical" android:baselineAligned="false" android:visibility="gone">
         <TextView android:id="@+id/reduce_rest" style="@style/NotificationControl" android:layout_width="0dp" android:layout_weight="1" android:text="−15 s"/>
         <TextView android:id="@+id/add_rest" style="@style/NotificationControl" android:layout_width="0dp" android:layout_weight="1" android:text="+15 s"/>

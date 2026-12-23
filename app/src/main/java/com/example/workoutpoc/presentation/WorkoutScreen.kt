@@ -122,7 +122,7 @@ fun WorkoutScreen(
                 Text("Registro rápido", style = MaterialTheme.typography.headlineSmall)
                 when (state.phase) {
                     Phase.ActiveSet -> {
-                        Text(plan[state.index].exercise, style = MaterialTheme.typography.titleMedium)
+                        ExerciseHeading(state, catalog, MaterialTheme.typography.titleMedium)
                         WorkoutControls(state, dispatch)
                         ExerciseWaitControls(state, now, dispatch)
                     }
@@ -249,14 +249,13 @@ private fun ActiveSetCard(state: WorkoutState, plan: List<PlannedSet>, demo: Boo
             if (current.extra) StatusPill("Extra", Tone.Warning)
         }
         SessionProgress(state, plan)
-        Text(current.exercise, style = MaterialTheme.typography.headlineSmall)
+        ExerciseHeading(state, catalog, MaterialTheme.typography.headlineSmall)
         SupportingText(when {
             demo -> "Serie ${current.number} de ${current.total} · objetivo ${current.reps} reps · RIR ${current.rir}"
             current.setType != SetType.WORK -> "${current.setType.surfaceLabel()} ${current.number} · ${prescriptionLabel(current)}"
             current.extra -> "Serie extra ${current.number} · añadida, sin prescripción"
             else -> "Serie ${current.number} de ${current.total} · prescrito: ${prescriptionLabel(current)}"
         })
-        SeriesNoticeCard(state.seriesNotice(catalog))
         if (state.paused == null) WorkoutControls(state, dispatch)
         ExerciseWaitControls(state, now, dispatch)
     }
@@ -335,7 +334,7 @@ private fun RestControls(state: WorkoutState, now: () -> ClockSnapshot,
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         Text(timer.label + if (state.paused != null) " · en pausa" else "", style = MaterialTheme.typography.titleLarge)
         Text(timer.text, style = MaterialTheme.typography.displayLarge.tabular(), color = MaterialTheme.colorScheme.primary)
-        SeriesNoticeCard(state.seriesNotice(catalog))
+        state.seriesNotice(catalog)?.let { NextStep(it) }
         if (state.paused == null && !timer.waiting) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 if (state.openRestSegment != null) OutlinedButton(onClick = { dispatch(state.command(WorkoutEvent.ReduceRestTime)) }, modifier = Modifier.weight(1f)) { Text("−15 s") }

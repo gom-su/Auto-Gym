@@ -57,66 +57,136 @@ fun WorkoutState.surfaceTimer(now: ClockSnapshot): SurfaceTimer? = panelTimer(no
     }
 }
 
-data class SeriesNotice(val heading: String, val detail: String, val changes: List<String>) {
-    val text: String get() = (listOf(heading, detail) + changes).joinToString("\n")
+/**
+ * How the next step differs from the one just done. The surfaces give each level its own look, so that another exercise
+ * is recognized without reading and a set that repeats stays quiet (docs/DESIGN_SYSTEM.md).
+ */
+enum class StepChange {
+    NONE, VALUES, EXERCISE, CARDIO;
 
-    /** Prioritize the changes, retaining configuration even when the equipment category is unknown. */
-    fun compactText(): String {
-        val signals = changes.filter { it == "Cambia de máquina" || it.startsWith("Carga") || it.startsWith("Repeticiones") }
-        val setup = changes.filterNot { it in signals || it.startsWith("Ejercicio:") }
-        val lines = detail.lines()
-        return listOf("$heading · ${lines.first()}", signals.joinToString(" · ").ifBlank { lines.getOrNull(1).orEmpty() },
-            setup.joinToString(" · ")).filter { it.isNotBlank() }.joinToString("\n")
+    /** Something else to go and prepare, not another number on the same bar. */
+    val isNewStep: Boolean get() = this == EXERCISE || this == CARDIO
+}
+
+/** A load or repetitions as shown, with the difference from the last set of the same exercise when there is one. */
+data class StepValue(val text: String, val delta: String? = null, val spokenDelta: String? = null)
+
+/** What comes next (during the rest) or what is different in the set on screen. Every surface takes its words from here. */
+data class SeriesNotice(
+    val upcoming: Boolean,
+    val change: StepChange,
+    /** The exercise, or the kind of cardio. */
+    val name: String,
+    /** "Trabajo 2/3"; null for cardio. */
+    val position: String? = null,
+    val load: StepValue? = null,
+    val reps: StepValue? = null,
+    val duration: String? = null,
+    /** Equipment and setup of another exercise, in the order they are prepared. Empty while the exercise stays the same. */
+    val preparation: List<String> = emptyList(),
+) {
+    val label: String get() = when {
+        change == StepChange.CARDIO -> "Cambia a cardio"
+        change == StepChange.EXERCISE -> if (upcoming) "Cambia el ejercicio" else "Otro ejercicio"
+        else -> if (upcoming) "Siguiente" else "Ahora"
     }
+    /** What to do, without differences: "45 kg total · 10 reps", or the duration of the cardio. */
+    val target: String get() = listOfNotNull(load?.text, reps?.text, duration).joinToString(" · ")
+    val preparationText: String? get() = preparation.joinToString(" · ").ifEmpty { null }
+
+    /** Plain text for whoever cannot tell the levels apart, such as an older watch. */
+    val text: String get() = listOfNotNull(
+        "$label: " + if (change.isNewStep) name else position.orEmpty(),
+        listOfNotNull(position.takeIf { change.isNewStep }, load?.withDelta(), reps?.withDelta(), duration).joinToString(" · "),
+        preparationText,
+    ).joinToString("\n")
+
+    /** One sentence for screen readers, with the differences in words. */
+    val spoken: String get() {
+        val set = position?.replace("/", " de ")
+        return (listOfNotNull("$label: " + if (change.isNewStep) name else set.orEmpty(), set.takeIf { change.isNewStep },
+            load?.spoken(), reps?.spoken(), duration) + preparation).joinToString(". ")
+    }
+
+    private fun StepValue.withDelta() = if (delta == null) text else "$text ($delta)"
+    private fun StepValue.spoken() = if (spokenDelta == null) text else "$text, $spokenDelta"
 }
 
-private fun fullLoad(value: Int, unit: WeightUnit, basis: String?): String = loadLabel(value, unit) + when (basis) {
-    "PER_HAND" -> " por mano"; "PER_SIDE" -> " por lado"; "TOTAL" -> " total"; else -> ""
+private fun basisLabel(basis: String?): String? = when (basis) {
+    "PER_HAND" -> "por mano"; "PER_SIDE" -> "por lado"; "TOTAL" -> "total"; else -> null
 }
 
-/** The preview during rest becomes the same notice on entering the following set. */
+private fun equipmentLabel(equipment: Equipment): String = when (equipment) {
+    Equipment.BARBELL -> "Barra"; Equipment.DUMBBELL -> "Mancuernas"; Equipment.MACHINE -> "Máquina"
+    Equipment.CABLE -> "Polea"; Equipment.BODYWEIGHT -> "Peso corporal"; Equipment.KETTLEBELL -> "Kettlebell"
+    Equipment.BAND -> "Banda"; Equipment.OTHER -> "Otro equipo"
+}
+
+private fun signed(difference: Int, amount: String): String = (if (difference > 0) "+" else "−") + amount
+
+/** Loads in another unit or basis are not comparable: the notice names the new one instead of subtracting. */
+private fun loadValue(target: PlannedSet, tenths: Int, before: SetValues?, beforeUnit: WeightUnit?, beforeBasis: String?): StepValue {
+    if (!target.loadPrescribed && tenths == 0) return StepValue("carga sin indicar")
+    val text = listOfNotNull(loadLabel(tenths, target.unit), basisLabel(target.basis)).joinToString(" ")
+    if (before == null) return StepValue(text)
+    if (beforeUnit != target.unit) {
+        val unit = when (target.unit) { WeightUnit.KG -> "ahora en kg"; WeightUnit.LB -> "ahora en lb"; else -> "otra medida" }
+        return StepValue(text, unit, unit)
+    }
+    if (beforeBasis != target.basis) return basisLabel(target.basis).let { basis ->
+        if (basis == null) StepValue(text) else StepValue(text, "ahora $basis", "ahora $basis")
+    }
+    val difference = tenths - before.weightTenths
+    if (difference == 0) return StepValue(text)
+    val size = kotlin.math.abs(difference)
+    val amount = when (target.unit) {
+        WeightUnit.MACHINE_SETTING -> "${weightLabel(size)} ${if (size == 10) "posición" else "posiciones"}"
+        WeightUnit.LB -> "${weightLabel(size)} lb"
+        // Bodyweight loads are the kilograms added to it.
+        WeightUnit.KG, WeightUnit.BODYWEIGHT -> "${weightLabel(size)} kg"
+    }
+    return StepValue(text, signed(difference, amount), "$amount ${if (difference > 0) "más" else "menos"} que la serie anterior")
+}
+
+private fun repsValue(reps: Int, before: Int?): StepValue {
+    if (reps <= 0) return StepValue("reps sin indicar")
+    val difference = if (before == null || before <= 0) 0 else reps - before
+    if (difference == 0) return StepValue("$reps reps")
+    val size = kotlin.math.abs(difference)
+    return StepValue("$reps reps", signed(difference, "$size ${if (size == 1) "rep" else "reps"}"),
+        "$size ${if (size == 1) "repetición" else "repeticiones"} ${if (difference > 0) "más" else "menos"} que la serie anterior")
+}
+
+/**
+ * During the rest, what comes next. On a set, only what makes it different from the previous one: null when nothing does,
+ * and in the first set of the session. It depends on the session alone, so it stays the same while the clocks run.
+ */
 fun WorkoutState.seriesNotice(catalog: List<CatalogExercise> = emptyList()): SeriesNotice? {
     val plan = activePlan()
     val resting = phase == Phase.Resting
     if (!resting && phase != Phase.ActiveSet) return null
     val targetIndex = if (resting) index + 1 else index
     if (resting) nextCardio(plan, targetIndex)?.let {
-        return SeriesNotice("Siguiente · Cardio", "${it.modality} · ${counterText(it.plannedSeconds * 1000L)}", emptyList())
+        val duration = if (it.plannedSeconds % 60 == 0) "${it.plannedSeconds / 60} min" else counterText(it.plannedSeconds * 1000L)
+        return SeriesNotice(true, StepChange.CARDIO, it.modality, duration = duration)
     }
     val target = plan.getOrNull(targetIndex) ?: return null
-    val previousIndex = targetIndex - 1
-    val previous = plan.getOrNull(previousIndex)
-    val recorded = records.lastOrNull { it.index == previousIndex && it.status == SetStatus.COMPLETED }
-    val proposed = if (resting && previous != null) followingSetValues(previous, target) else values
-    val load = fullLoad(proposed.weightTenths, target.unit, target.basis)
-    val detail = "${target.exercise} · ${target.setType.surfaceLabel()} ${target.number}/${target.total}\n$load · " +
-        if (proposed.reps > 0) "${proposed.reps} reps" else "repeticiones sin indicar"
-    val changes = mutableListOf<String>()
-    val differentExercise = previous != null && (previous.exerciseId != target.exerciseId || previous.exercise != target.exercise)
-    val equipment = catalog.firstOrNull { it.id == target.exerciseId }
-    if (differentExercise) {
-        changes += "Ejercicio: ${target.exercise}"
-        val before = catalog.firstOrNull { it.id == previous?.exerciseId }
-        // The catalog identifies equipment categories, not the identity of a physical machine.
-        if (equipment?.equipment in setOf(Equipment.MACHINE, Equipment.CABLE) && before?.equipment != null &&
-            before.equipment != equipment?.equipment) changes += "Cambia de máquina"
+    val previous = plan.getOrNull(targetIndex - 1) ?: return null
+    val proposed = if (resting) followingSetValues(previous, target) else values
+    fun PlannedSet.isTarget() = exerciseId == target.exerciseId && exercise == target.exercise
+    val position = "${target.setType.surfaceLabel()} ${target.number}/${target.total}"
+    if (!previous.isTarget()) {
+        // Another exercise has its own loads, so they are not compared with the previous one's.
+        val entry = catalog.firstOrNull { it.id == target.exerciseId }
+        return SeriesNotice(resting, StepChange.EXERCISE, target.exercise, position,
+            loadValue(target, proposed.weightTenths, null, null, null), repsValue(proposed.reps, null),
+            preparation = listOfNotNull(entry?.equipment?.let(::equipmentLabel), entry?.variant, entry?.setup).filter { it.isNotBlank() })
     }
-    equipment?.let { entry ->
-        entry.equipment?.let { e -> changes += "Equipo: " + when (e) {
-            Equipment.BARBELL -> "Barra"; Equipment.DUMBBELL -> "Mancuernas"; Equipment.MACHINE -> "Máquina"
-            Equipment.CABLE -> "Polea"; Equipment.BODYWEIGHT -> "Peso corporal"; Equipment.KETTLEBELL -> "Kettlebell"
-            Equipment.BAND -> "Banda"; Equipment.OTHER -> "Otro"
-        } }
-        listOfNotNull(entry.variant, entry.setup).filter { it.isNotBlank() }.forEach { changes += it }
-    }
-    if (previous != null && recorded != null) {
-        val previousUnit = recorded.recordedUnit ?: previous.unit
-        if (previousUnit != target.unit || previous.basis != target.basis) changes += "Carga: $load"
-        else if (recorded.values.weightTenths != proposed.weightTenths)
-            changes += "Carga ${weightLabel(recorded.values.weightTenths)} → $load"
-        if (recorded.values.reps > 0 && proposed.reps > 0 && recorded.values.reps != proposed.reps)
-            changes += "Repeticiones ${recorded.values.reps} → ${proposed.reps}"
-    }
-    if (!resting && previous == null) return null
-    return SeriesNotice(if (resting) "Siguiente" else "Ahora", detail, changes)
+    val last = records.lastOrNull { it.index < targetIndex && it.status == SetStatus.COMPLETED && plan.getOrNull(it.index)?.isTarget() == true }
+    val lastPlanned = last?.let { plan[it.index] }
+    val load = loadValue(target, proposed.weightTenths, last?.values, last?.recordedUnit ?: lastPlanned?.unit, lastPlanned?.basis)
+    val reps = repsValue(proposed.reps, last?.values?.reps)
+    val change = if (load.delta != null || reps.delta != null) StepChange.VALUES else StepChange.NONE
+    if (!resting && change == StepChange.NONE) return null
+    return SeriesNotice(resting, change, target.exercise, position, load, reps)
 }

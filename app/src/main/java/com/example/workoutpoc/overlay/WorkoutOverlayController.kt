@@ -1,13 +1,17 @@
 package com.example.workoutpoc.overlay
 
+import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
+import android.util.TypedValue
 import android.view.*
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.TextView
 import com.example.workoutpoc.R
@@ -36,6 +40,8 @@ class WorkoutOverlayController(private val context: Context, private val onDismi
     private var completedSession: String? = null
     private var completedState: WorkoutState? = null
     private var completedText: String = ""
+    /** The change already presented, so its transition plays once and not on every tick or when the panel is reopened. */
+    private var presentedChange: String? = null
     val isRequested get() = wanted
     private val params = WindowManager.LayoutParams(280.dp(), WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -71,17 +77,30 @@ class WorkoutOverlayController(private val context: Context, private val onDismi
         val now = clockSnapshot(context)
         val timer = state.surfaceTimer(now)
         val waiting = timer?.waiting == true
+        val notice = state.seriesNotice(context.workoutApp.catalog.catalog.value.exercises)
         if (collapsed) {
+            val change = notice?.takeIf { it.change.isNewStep }
             (root as TextView).apply {
-                textSize = 12f
                 text = timer?.let { "${if (waiting) "Espera" else if (state.phase == Phase.Resting) "Descanso" else "Cardio"}\n${it.text}" }
                     ?: "${current?.setType?.surfaceLabel().orEmpty()}\n${state.records.size}/${plan.size}"
-                contentDescription = "Burbuja de entrenamiento. ${timer?.label ?: current?.setType?.surfaceLabel().orEmpty()} ${timer?.text.orEmpty()}. Toca para expandir"
+                contentDescription = "Burbuja de entrenamiento. ${timer?.label ?: current?.setType?.surfaceLabel().orEmpty()} ${timer?.text.orEmpty()}. " +
+                    change?.let { "${it.label}: ${it.name}. " }.orEmpty() + "Toca para expandir"
+                val badge = when (change?.change) {
+                    StepChange.EXERCISE -> R.drawable.bubble_badge_exercise
+                    StepChange.CARDIO -> R.drawable.bubble_badge_cardio
+                    else -> 0
+                }
+                if (tag != badge) {
+                    tag = badge
+                    foreground = if (badge == 0) null else context.getDrawable(badge)
+                    setPadding(4.dp(), if (badge == 0) 0 else 12.dp(), 4.dp(), 0) // keeps the text clear of the badge and the border
+                }
             }
             return
         }
         fun visible(id: Int, show: Boolean) { root.findViewById<View>(id).visibility = if (show) View.VISIBLE else View.GONE }
-        fun label(id: Int, text: String) { root.findViewById<TextView>(id).text = text }
+        // Setting the same text again would still tell screen readers that the panel changed, four times a second.
+        fun label(id: Int, text: String) { root.findViewById<TextView>(id).apply { if (this.text.toString() != text) this.text = text } }
         val panel = state.panelSnapshot(now, context.workoutApp.catalog.catalog.value.exercises)
         fun control(vararg actions: PanelAction) = panel.controls.firstOrNull { it.action in actions }
         fun button(id: Int, vararg actions: PanelAction) {
@@ -98,8 +117,11 @@ class WorkoutOverlayController(private val context: Context, private val onDismi
         visible(R.id.overlay_cardio, cardio)
         label(R.id.overlay_title, panel.title)
         label(R.id.overlay_subtitle, panel.subtitle)
-        visible(R.id.overlay_notice, panel.notice != null)
-        label(R.id.overlay_notice, panel.notice.orEmpty())
+        renderNotice(root, notice, setControls = complete != null)
+        val changed = notice?.change?.isNewStep == true
+        // On the first set of another exercise its card is the heading.
+        visible(R.id.overlay_title, !(changed && complete != null))
+        visible(R.id.overlay_subtitle, !changed && !resting && panel.subtitle.isNotEmpty())
         label(R.id.overlay_countdown, timer?.text.orEmpty())
         label(R.id.overlay_cardio_countdown, timer?.text.orEmpty())
         if (cardio) button(R.id.overlay_cardio_pause, PAUSE, RESUME)
@@ -127,13 +149,65 @@ class WorkoutOverlayController(private val context: Context, private val onDismi
         }
     }
 
+    /**
+     * Another exercise or cardio gets the tinted card. The same exercise gets a plain line, with the accent only on the
+     * values that change; on the set itself that accent sits under the value, in its stepper.
+     */
+    private fun renderNotice(root: View, notice: SeriesNotice?, setControls: Boolean) {
+        fun show(id: Int, text: String?) = root.findViewById<TextView>(id).apply {
+            visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+            if (this.text.toString() != text.orEmpty()) this.text = text.orEmpty()
+        }
+        val card = root.findViewById<View>(R.id.overlay_change)
+        val next = root.findViewById<View>(R.id.overlay_next)
+        val change = notice?.takeIf { it.change.isNewStep }
+        card.visibility = if (change == null) View.GONE else View.VISIBLE
+        if (change == null) { presentedChange = null; card.contentDescription = null } else {
+            show(R.id.overlay_change_label, change.label).apply {
+                val icon = if (change.change == StepChange.CARDIO) R.drawable.ic_step_cardio else R.drawable.ic_step_exercise
+                if (tag != icon) { tag = icon; setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0) }
+            }
+            show(R.id.overlay_change_name, change.name)
+            show(R.id.overlay_change_position, change.position)
+            show(R.id.overlay_change_target, change.target.takeUnless { setControls })
+            show(R.id.overlay_change_preparation, change.preparationText)
+            card.contentDescription = change.spoken // a polite live region: announced once, when the description changes
+            val shown = "${snapshot.sessionId} ${change.name}"
+            if (presentedChange != shown) {
+                presentedChange = shown
+                if (ValueAnimator.areAnimatorsEnabled()) {
+                    card.alpha = 0f; card.translationY = 12.dp().toFloat()
+                    card.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(DecelerateInterpolator()).start()
+                }
+            }
+        }
+        val same = notice?.takeIf { it.upcoming && change == null }
+        next.visibility = if (same == null) View.GONE else View.VISIBLE
+        if (same != null) {
+            show(R.id.overlay_next_label, "${same.label}: ${same.position.orEmpty()}")
+            next.contentDescription = same.spoken
+            listOf(Triple(R.id.overlay_next_load, R.id.overlay_next_load_delta, same.load),
+                Triple(R.id.overlay_next_reps, R.id.overlay_next_reps_delta, same.reps)).forEach { (value, delta, step) ->
+                show(value, step?.text).apply {
+                    setTextColor(if (step?.delta == null) Color.rgb(203, 215, 195) else Color.WHITE)
+                    setTypeface(null, if (step?.delta == null) Typeface.NORMAL else Typeface.BOLD)
+                }
+                show(delta, step?.delta)
+            }
+        }
+        val onSet = notice?.takeIf { setControls }
+        show(R.id.overlay_weight_delta, onSet?.load?.delta).contentDescription = onSet?.load?.spokenDelta
+        show(R.id.overlay_reps_delta, onSet?.reps?.delta).contentDescription = onSet?.reps?.spokenDelta
+    }
+
     private fun renderReview(root: View, state: WorkoutState, panel: PanelSnapshot) {
         root.findViewById<View>(R.id.overlay_set).visibility = View.GONE
         root.findViewById<View>(R.id.overlay_rest).visibility = View.GONE
         root.findViewById<View>(R.id.overlay_cardio).visibility = View.GONE
-        listOf(R.id.overlay_wait, R.id.overlay_wait_status, R.id.overlay_edit_last, R.id.overlay_notice, R.id.overlay_pause).forEach { root.findViewById<View>(it).visibility = View.GONE }
+        listOf(R.id.overlay_wait, R.id.overlay_wait_status, R.id.overlay_edit_last, R.id.overlay_change, R.id.overlay_next, R.id.overlay_pause).forEach { root.findViewById<View>(it).visibility = View.GONE }
         val title = root.findViewById<TextView>(R.id.overlay_title)
         title.text = panel.title
+        listOf(R.id.overlay_title, R.id.overlay_subtitle).forEach { root.findViewById<View>(it).visibility = View.VISIBLE }
         root.findViewById<TextView>(R.id.overlay_subtitle).text = panel.subtitle
         if (completedState != state) {
             completedText = state.review().overlayText()
@@ -165,7 +239,9 @@ class WorkoutOverlayController(private val context: Context, private val onDismi
             context.getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
             !context.getSystemService(PowerManager::class.java).isInteractive) return
         val root: View = if (collapsed) TextView(context).apply {
-            gravity = Gravity.CENTER; textSize = 20f; setTextColor(Color.rgb(24, 34, 28))
+            gravity = Gravity.CENTER; setTextColor(Color.rgb(24, 34, 28)); foregroundGravity = Gravity.TOP or Gravity.RIGHT
+            // Two lines in a fixed circle: with a large font they shrink instead of breaking the word or losing the clock.
+            maxLines = 2; setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP)
             setBackgroundResource(R.drawable.bubble_background)
             contentDescription = "Burbuja de entrenamiento. Toca para expandir, arrastra para mover"
             setOnClickListener { collapsed = false; rebuild() }

@@ -74,6 +74,26 @@ class McpServerTest(unittest.TestCase):
         self.assertEqual("TrainingContext", json.loads(text)["type"])
         self.assertEqual(before, digest(CONTEXT))
 
+    def test_measurements_are_returned_as_exported(self):
+        with open(CONTEXT, encoding="utf-8") as f:
+            package = json.load(f)
+        visit = [{"id": f"m{i}", "measuredAt": "2026-11-14T17:00:00Z", "metric": metric, "value": value, "unit": unit, "method": "BIA"}
+                 for i, (metric, value, unit) in enumerate([("BODY_MASS", 81.2, "KG"), ("BODY_FAT", 23, "PERCENT"),
+                                                            ("MUSCLE_MASS", 36.9, "PERCENT"), ("VISCERAL_FAT", 8, "RATING")])]
+        package["context"]["measurements"] = visit
+        path = os.path.join(self.outbox, "context.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(package, f)
+        self.tearDown()
+        self.proc = subprocess.Popen([sys.executable, "-I", SERVER, "--context", path, "--outbox", self.outbox],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        error, text = self.tool("get_training_context")
+        self.assertFalse(error)
+        self.assertEqual(visit, json.loads(text)["context"]["measurements"])
+        tool = next(t for t in self.rpc("tools/list")["result"]["tools"] if t["name"] == "get_training_context")
+        self.assertIn("VISCERAL_FAT (RATING", tool["description"])
+        self.assertIn("except BODY_MASS", tool["description"])
+
     def test_creates_a_pending_proposal_in_the_outbox(self):
         error, text = self.tool("create_week_proposal", self.proposal())
         self.assertFalse(error, text)

@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.SystemClock
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -52,14 +53,14 @@ class SessionSurfaceDeviceTest {
         device.executeShellCommand("cmd statusbar collapse"); device.pressHome()
     }
 
-    private fun fixture(ageMillis: Long): WorkoutState {
+    private fun fixture(ageMillis: Long, plan: List<PlannedSet> = this.plan, firstSetDone: Boolean = true): WorkoutState {
         val now = clockSnapshot(app)
         val at = now.copy(elapsedMillis = now.elapsedMillis - ageMillis, wallMillis = now.wallMillis - ageMillis)
         val reducer = WorkoutReducer(DemoWorkout.sets)
         var state = reducer.load(WorkoutState(), plan, source, "surface-session")
         state = reducer.reduce(state, state.command(WorkoutEvent.StartWorkout), at, "surface-session")
         state = reducer.reduce(state, state.command(WorkoutEvent.SelectRir, 2), at, "surface-session")
-        return reducer.reduce(state, state.command(WorkoutEvent.CompleteSet), at, "surface-session")
+        return if (firstSetDone) reducer.reduce(state, state.command(WorkoutEvent.CompleteSet), at, "surface-session") else state
     }
 
     private fun seed(state: WorkoutState, overlay: Boolean = false) {
@@ -220,7 +221,7 @@ class SessionSurfaceDeviceTest {
         click("overlay_wait")
         await("Wait should be armed") { app.repository.state.value.openMachineWait?.pending != null }
         assertNotNull(device.findObject(By.text("Espera al terminar el descanso")))
-        assertTrue(device.findObject(By.res(pkg, "overlay_notice"))!!.text.contains("Aproximación"))
+        assertTrue(device.findObject(By.res(pkg, "overlay_change_position"))!!.text.contains("Aproximación"))
         click("overlay_reduce"); await("First rest adjustment") { app.repository.state.value.openRestSegment?.configuredSeconds == 60 }
         click("overlay_reduce")
         await("Wait should start") { app.repository.state.value.runningWait != null }
@@ -235,10 +236,92 @@ class SessionSurfaceDeviceTest {
         click("overlay_skip")
         await("Approach should start after confirmation") { app.repository.state.value.phase == Phase.ActiveSet && app.repository.state.value.index == 1 }
         assertNull(device.findObject(By.res(pkg, "overlay_rir0")))
-        assertTrue(device.findObject(By.res(pkg, "overlay_subtitle"))!!.text.contains("Aproximación"))
+        assertTrue(device.findObject(By.res(pkg, "overlay_change_position"))!!.text.contains("Aproximación"))
         screenshot("overlay-approach")
         click("overlay_complete")
         await("Approach can complete without RIR") { app.repository.state.value.phase == Phase.Completed }
+    }
+
+    private fun shown(id: String) = device.wait(Until.findObject(By.res(pkg, id)), 5_000)
+
+    @Test fun anotherExerciseIsAnnouncedOnceAndStaysUntilItsFirstSetIsDone() {
+        // What the panel tells screen readers on its own: only live regions are announced.
+        val announced = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val automation = instrumentation.uiAutomation
+        automation.setOnAccessibilityEventListener { event ->
+            if (event.packageName == pkg && event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+                event.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_CONTENT_DESCRIPTION != 0)
+                event.source?.takeIf { it.liveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE }?.contentDescription?.let { announced += it.toString() }
+        }
+        try {
+            val second = plan.last().copy(number = 2, total = 2, prescriptionId = "pull-2")
+            seed(fixture(5_000, listOf(plan[0], plan[1].copy(total = 2), second), firstSetDone = false), overlay = true)
+            click("overlay_complete")
+            assertEquals("Cambia el ejercicio", shown("overlay_change_label")!!.text)
+            assertEquals("Jalón", shown("overlay_change_name")!!.text)
+            SystemClock.sleep(4_000)
+            assertEquals("Not again while the clock ticks", listOf("Cambia el ejercicio: Jalón. Aproximación 1 de 2. 45 kg. 10 reps"), announced.toList())
+            screenshot("overlay-another-exercise")
+            // The bubble may be all that is on screen, so it says it too.
+            click("collapse")
+            assertNotNull(device.wait(Until.findObject(By.descContains("Cambia el ejercicio: Jalón")), 5_000))
+            device.findObject(By.descContains("Burbuja de entrenamiento"))!!.click()
+            click("overlay_skip")
+            await("First set of the other exercise") { app.repository.state.value.phase == Phase.ActiveSet }
+            assertNotNull(device.wait(Until.findObject(By.res(pkg, "overlay_change_label").text("Otro ejercicio")), 5_000))
+            assertNull("The card is the heading", device.findObject(By.res(pkg, "overlay_title")))
+            assertEquals("Not again when the panel is reopened", listOf("Cambia", "Otro"), announced.map { it.substringBefore(' ') })
+            click("overlay_complete")
+            await("Second rest") { app.repository.state.value.records.size == 2 }
+            assertTrue(device.wait(Until.gone(By.res(pkg, "overlay_change")), 5_000))
+            assertEquals("Siguiente: Aproximación 2/2", shown("overlay_next_label")!!.text)
+            assertNull("Nothing changes", device.findObject(By.res(pkg, "overlay_next_load_delta")))
+        } finally { automation.setOnAccessibilityEventListener(null) }
+    }
+
+    @Test fun aNewLoadIsMarkedOnItsValueOnly() {
+        seed(fixture(5_000, listOf(plan[0], plan[0].copy(number = 2, total = 2, weightTenths = 450, prescriptionId = "row-2"))), overlay = true)
+        assertEquals("45 kg", shown("overlay_next_load")!!.text)
+        assertEquals("+5 kg", shown("overlay_next_load_delta")!!.text)
+        assertNull(device.findObject(By.res(pkg, "overlay_next_reps_delta")))
+        assertNull(device.findObject(By.res(pkg, "overlay_change")))
+        screenshot("overlay-new-load")
+        click("overlay_skip")
+        await("Second set") { app.repository.state.value.phase == Phase.ActiveSet }
+        assertEquals("45 kg", shown("overlay_weight")!!.text)
+        assertEquals("+5 kg", shown("overlay_weight_delta")!!.text)
+        click("overlay_weight_minus")
+        assertNotNull(device.wait(Until.findObject(By.res(pkg, "overlay_weight_delta").text("+2,5 kg")), 5_000))
+        click("overlay_weight_minus")
+        assertTrue("Back to the previous load", device.wait(Until.gone(By.res(pkg, "overlay_weight_delta")), 5_000))
+    }
+
+    @Test fun notificationsGiveAnotherExerciseItsOwnBlockAtALargeFont() {
+        val exercise = fixture(5_000)
+        val load = fixture(5_000, listOf(plan[0], plan[0].copy(number = 2, total = 2, weightTenths = 450, prescriptionId = "row-2")))
+        val same = fixture(5_000, listOf(plan[0], plan[0].copy(number = 2, total = 2, prescriptionId = "row-2")))
+        instrumentation.runOnMainSync {
+            val context = app.createConfigurationContext(Configuration(app.resources.configuration).apply { fontScale = 1.3f })
+            val density = context.resources.displayMetrics.density
+            fun views(state: WorkoutState) = WorkoutNotificationManager(context).build(state).let { n ->
+                listOf(n.bigContentView, n.contentView).map { it.apply(context, FrameLayout(context)) }
+            }
+            fun View.text(id: Int) = findViewById<TextView>(id).text.toString()
+            fun View.visible(id: Int) = findViewById<View>(id).visibility == View.VISIBLE
+
+            val (expanded, row) = views(exercise)
+            assertTrue(expanded.visible(R.id.change)); assertFalse(expanded.visible(R.id.rest_next))
+            assertEquals("Cambia el ejercicio", expanded.text(R.id.change_label)); assertEquals("Jalón", expanded.text(R.id.change_name))
+            assertEquals("Jalón", row.text(R.id.compact_title))
+            assertEquals("Cambia el ejercicio: Jalón", row.findViewById<View>(R.id.compact_title).contentDescription)
+            row.measure(View.MeasureSpec.makeMeasureSpec((240 * density).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            assertTrue("The name and the clock fit the row", (row.findViewById<View>(R.id.compact_title).parent as View).measuredHeight <= (48 * density).toInt() + 1)
+
+            val (next, plain) = views(load)
+            assertFalse(next.visible(R.id.change)); assertEquals("Siguiente: Trabajo 2/2\n45 kg +5 kg · 12 reps", next.text(R.id.rest_next))
+            assertEquals("Descanso", plain.text(R.id.compact_title)); assertNull(plain.findViewById<View>(R.id.compact_title).contentDescription)
+            assertEquals("Siguiente: Trabajo 2/2\n40 kg · 12 reps", views(same)[0].text(R.id.rest_next))
+        }
     }
 
     @Test fun notificationWaitKeepsRestOpenUntilExplicitConfirmation() {

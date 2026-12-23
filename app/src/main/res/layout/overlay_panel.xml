@@ -7,16 +7,43 @@
     </LinearLayout>
     <TextView android:id="@+id/overlay_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="18sp" android:textStyle="bold" android:textColor="#FFFFFF"/>
     <TextView android:id="@+id/overlay_subtitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="8dp" android:textSize="13sp" android:textColor="#CBD7C3"/>
-    <TextView android:id="@+id/overlay_notice" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="8dp" android:textSize="14sp" android:textStyle="bold" android:textColor="#EDF5E8" android:background="@drawable/overlay_control_background" android:visibility="gone"/>
+    <!-- Another exercise or cardio: during the rest it says what to prepare; on its first set it is the panel's heading. One announcement each. -->
+    <LinearLayout android:id="@+id/overlay_change" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:layout_marginBottom="8dp" android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="10dp" android:paddingBottom="12dp" android:orientation="vertical" android:background="@drawable/overlay_change_background" android:screenReaderFocusable="true" android:accessibilityLiveRegion="polite" android:importantForAccessibility="yes" android:visibility="gone">
+        <TextView android:id="@+id/overlay_change_label" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:drawablePadding="6dp" android:textSize="13sp" android:textStyle="bold" android:textColor="#B4EE80" android:drawableTint="#B4EE80" android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/overlay_change_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:maxLines="4" android:ellipsize="end" android:textSize="22sp" android:textStyle="bold" android:textColor="#FFFFFF" android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/overlay_change_position" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="14sp" android:textColor="#EDF5E8" android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/overlay_change_target" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="16sp" android:textColor="#FFFFFF" android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/overlay_change_preparation" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="3" android:ellipsize="end" android:textSize="14sp" android:textColor="#CDF8A8" android:importantForAccessibility="no"/>
+    </LinearLayout>
+    <!-- The next set of the same exercise: plain text, with the accent only on what changes. -->
+    <LinearLayout android:id="@+id/overlay_next" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:orientation="vertical" android:screenReaderFocusable="true" android:visibility="gone">
+        <TextView android:id="@+id/overlay_next_label" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="#CBD7C3" android:importantForAccessibility="no"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:baselineAligned="false">
+            <LinearLayout android:layout_width="0dp" android:layout_weight="3" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:orientation="vertical">
+                <TextView android:id="@+id/overlay_next_load" style="@style/OverlayValue"/>
+                <TextView android:id="@+id/overlay_next_load_delta" style="@style/OverlayDelta"/>
+            </LinearLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_weight="2" android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:id="@+id/overlay_next_reps" style="@style/OverlayValue"/>
+                <TextView android:id="@+id/overlay_next_reps_delta" style="@style/OverlayDelta"/>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
     <LinearLayout android:id="@+id/overlay_set" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical">
             <Button android:id="@+id/overlay_weight_minus" style="@style/OverlayControl" android:text="−" android:contentDescription="Reducir peso"/>
-            <TextView android:id="@+id/overlay_weight" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:textSize="20sp" android:textColor="#FFFFFF"/>
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center">
+                <TextView android:id="@+id/overlay_weight" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="20sp" android:textColor="#FFFFFF"/>
+                <TextView android:id="@+id/overlay_weight_delta" style="@style/OverlayDelta" android:gravity="center"/>
+            </LinearLayout>
             <Button android:id="@+id/overlay_weight_plus" style="@style/OverlayControl" android:text="+" android:contentDescription="Aumentar peso"/>
         </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical">
             <Button android:id="@+id/overlay_reps_minus" style="@style/OverlayControl" android:text="−" android:contentDescription="Reducir repeticiones"/>
-            <TextView android:id="@+id/overlay_reps" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center" android:textSize="20sp" android:textColor="#FFFFFF"/>
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center">
+                <TextView android:id="@+id/overlay_reps" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="20sp" android:textColor="#FFFFFF"/>
+                <TextView android:id="@+id/overlay_reps_delta" style="@style/OverlayDelta" android:gravity="center"/>
+            </LinearLayout>
             <Button android:id="@+id/overlay_reps_plus" style="@style/OverlayControl" android:text="+" android:contentDescription="Aumentar repeticiones"/>
         </LinearLayout>
         <LinearLayout android:id="@+id/overlay_rir" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">

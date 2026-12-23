@@ -57,6 +57,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import com.example.workoutpoc.wearprotocol.PanelAction
+import com.example.workoutpoc.wearprotocol.PanelChange
 import com.example.workoutpoc.wearprotocol.PanelControl
 import com.example.workoutpoc.wearprotocol.PanelMode
 import com.example.workoutpoc.wearprotocol.PanelSnapshot
@@ -93,6 +94,7 @@ internal fun WatchWorkoutScreen(
     var field by remember(snapshot.sessionId, editor, reviewing, snapshot.paused) { mutableStateOf<EditorField?>(null) }
     val picker = field
     val rest = snapshot.mode == PanelMode.REST && !snapshot.paused
+    val newStep = snapshot.change?.takeIf { it.newStep }
     val primary = snapshot.primaryAction()
     val fire: (PanelControl) -> Unit = { onAction(it, snapshot) }
 
@@ -180,8 +182,10 @@ internal fun WatchWorkoutScreen(
                     active != null && draft != null && !snapshot.paused -> {
                         val current = checkNotNull(draft)
                         WorkoutFace(screenHeight, (active.number - 1).toFloat() / active.total.coerceAtLeast(1)) {
+                            newStep?.let { ChangeLabel(it.label) }
                             WatchHeading(active.exercise, active.progressLabel())
-                            SetValuesRow(active, current, ready) { field = it }
+                            // The phone compared the values it proposed; values changed here are no longer those.
+                            SetValuesRow(active, current, ready, snapshot.change.takeIf { current == active.values }) { field = it }
                             if (active.requiresRir) RirButton(current.rir, rirConfirmed, ready) { field = EditorField.RIR }
                             FaceButton("Completar serie", ready && current.reps > 0 && (!active.requiresRir || rirConfirmed)) {
                                 onSubmitSet(PanelAction.RECORD_WATCH_SET, snapshot, current, null)
@@ -193,9 +197,15 @@ internal fun WatchWorkoutScreen(
                     rest -> WorkoutFace(screenHeight, last?.let { it.number.toFloat() / it.total.coerceAtLeast(1) }) {
                         WatchHeading(last?.let { "Serie ${it.number} completada" } ?: "Descanso")
                         WatchTimer(state.timerText ?: "—", color = if (state.connected) watchColors.primary else watchColors.onSurfaceVariant)
-                        WatchCaption(if (snapshot.alert) "Descanso terminado" else "Descanso restante")
-                        if (workout.nextTitle == last?.exercise && workout.nextDetail != null) {
+                        // Another exercise needs this line more than the caption of a countdown that is running.
+                        if (snapshot.alert || newStep == null) WatchCaption(if (snapshot.alert) "Descanso terminado" else "Descanso restante")
+                        if (newStep != null) {
+                            ChangeLabel(newStep.label)
+                            WatchHeading(workout.nextTitle.orEmpty(), workout.nextDetail, titleLines = 2)
+                        } else if (workout.nextTitle == last?.exercise && workout.nextDetail != null) {
                             WatchCaption("Siguiente · ${workout.nextDetail}", Modifier.fillMaxWidth(0.82f))
+                            listOfNotNull(snapshot.change?.loadDelta, snapshot.change?.repsDelta).takeIf { it.isNotEmpty() }
+                                ?.let { ChangeLabel(it.joinToString(" · ")) }
                         } else {
                             workout.nextTitle?.let { WatchCaption("Siguiente · $it", Modifier.fillMaxWidth(0.82f)) }
                             workout.nextDetail?.let { WatchCaption(it, Modifier.fillMaxWidth(0.80f)) }
@@ -295,14 +305,14 @@ private fun WorkoutFace(height: Dp, progress: Float? = null, content: @Composabl
 }
 
 @Composable
-internal fun WatchHeading(title: String, subtitle: String? = null) {
+internal fun WatchHeading(title: String, subtitle: String? = null, titleLines: Int = 1) {
     Text(
         title,
         modifier = Modifier.fillMaxWidth(0.65f).semantics { heading() },
         style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 16.sp),
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,
-        maxLines = 1,
+        maxLines = titleLines,
         overflow = TextOverflow.Ellipsis,
         color = watchColors.onBackground,
     )
@@ -310,30 +320,37 @@ internal fun WatchHeading(title: String, subtitle: String? = null) {
 }
 
 @Composable
-internal fun WatchCaption(text: String, modifier: Modifier = Modifier, maxLines: Int = 1) {
-    Text(text, modifier, color = watchColors.onSurfaceVariant,
+internal fun WatchCaption(text: String, modifier: Modifier = Modifier, maxLines: Int = 1, accent: Boolean = false) {
+    Text(text, modifier, color = if (accent) watchColors.primary else watchColors.onSurfaceVariant,
         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp),
+        fontWeight = if (accent) FontWeight.Bold else null,
         textAlign = TextAlign.Center, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
+/** The accent marks only what changes, in the words the phone uses. */
 @Composable
-private fun SetValuesRow(set: WatchSet, values: WatchSetValues, enabled: Boolean, select: (EditorField) -> Unit) {
+private fun ChangeLabel(text: String) = WatchCaption(text, Modifier.fillMaxWidth(0.72f), accent = true)
+
+@Composable
+private fun SetValuesRow(set: WatchSet, values: WatchSetValues, enabled: Boolean, change: PanelChange? = null,
+                         select: (EditorField) -> Unit) {
     Row(Modifier.fillMaxWidth(0.84f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ValueCard(tenthsLabel(values.weightTenths), set.loadCaption(values.weightTenths),
+        ValueCard(tenthsLabel(values.weightTenths), set.loadCaption(values.weightTenths), change?.loadDelta,
             "Carga ${set.loadLabel(values.weightTenths)}", enabled, Modifier.weight(1f)) { select(EditorField.WEIGHT) }
-        ValueCard(values.reps.toString(), "reps", "${values.reps} repeticiones", enabled, Modifier.weight(1f)) {
+        ValueCard(values.reps.toString(), "reps", change?.repsDelta, "${values.reps} repeticiones", enabled, Modifier.weight(1f)) {
             select(EditorField.REPS)
         }
     }
 }
 
+/** [delta] carries the unit too ("+5 kg"), so it takes the place of [label]. */
 @Composable
-private fun ValueCard(value: String, label: String, description: String, enabled: Boolean,
+private fun ValueCard(value: String, label: String, delta: String?, description: String, enabled: Boolean,
                       modifier: Modifier, onClick: () -> Unit) {
     Column(
         modifier = modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp))
             .background(watchColors.surfaceContainer).clickable(enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description }.padding(horizontal = 2.dp, vertical = 2.dp),
+            .semantics { contentDescription = listOfNotNull(description, delta).joinToString(", ") }.padding(horizontal = 2.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -342,7 +359,7 @@ private fun ValueCard(value: String, label: String, description: String, enabled
                 fontSize = if (value.length > 5) 19.sp else 28.sp, lineHeight = 28.sp,
                 fontFeatureSettings = "tnum",
             ), fontWeight = FontWeight.Bold)
-        WatchCaption(label)
+        WatchCaption(delta ?: label, accent = delta != null)
     }
 }
 
