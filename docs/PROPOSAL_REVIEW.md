@@ -43,7 +43,7 @@ Answers are stored in a validated `planning-answers-v1.json`: each answer is eit
 
 ## Rules (AG-05)
 
-Rules run as pure Kotlin over the proposal and the saved library. The **base week** is the last saved week of the target block. Comparisons are per stable exercise ID across the whole week.
+Rules run as pure Kotlin over the proposal and the saved library. The **base week** is the last saved week of the target block, or with an active plan [the previous week of the plan](PLAN_OUTLINE.md#plan-aware-proposal-rules). A proposal for a week that is already saved is checked in the place of that week, and compared with the one before it, not with the version it would replace. Comparisons are per stable exercise ID across the whole week.
 
 | Rule | Default | Configurable |
 | --- | --- | --- |

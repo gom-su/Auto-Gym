@@ -216,6 +216,69 @@ class PlanOutlineTest {
         assertTrue(five.differences.any { it.contains("Bloque 2") })
     }
 
+    /** The plan with weeks 1 to [last] approved and trained. */
+    private fun upTo(last: Int): Pair<TrainingProgram, List<SessionResult>> {
+        var program: TrainingProgram? = null
+        (1..last).forEach { program = ProposalRules.appliedProgram(proposal(it), program, outline) }
+        return program!! to (1..last).flatMap { n -> trained(week(n)).map { it.copy(id = "$n-${it.id}") } }
+    }
+    /** Week [n] again under its own ID, with other content. */
+    private fun again(n: Int, blockId: String = outline.weeks[n - 1].blockId) =
+        proposal(n, blockId, week(n).let { w -> w.copy(days = w.days.map { d -> d.copy(name = d.name + " bis") }) }).copy(version = 2)
+
+    @Test fun `a replacement is checked in the place of the week it replaces`() {
+        // Last week of a block (4), last week of the plan (12) and a week in the middle of a block that is still the latest (6).
+        for (n in listOf(4, 6, 12)) {
+            val (program, sessions) = upTo(n)
+            fun evaluate(p: WeekProposal, replacing: Boolean = true, s: List<SessionResult> = sessions) =
+                ProposalRules.evaluate(p, library(program), emptySet(), RuleSettings(newExercise = Severity.OFF), outline, s, replacing)
+            val e = evaluate(again(n))
+            assertEquals("semana $n", listOf("WEEK_REPLACEMENT"), e.issues.map { it.code })
+            assertTrue(e.canApprove)
+            assertEquals(n, e.plannedWeek?.number)
+            // Compared with the week before it, never with the version it replaces.
+            assertEquals("w${n - 1}", e.base?.id)
+            // Before the replacement is asked for, that is the only thing in the way. The in-app agent relies on it.
+            val asking = evaluate(again(n), replacing = false)
+            assertEquals("semana $n", listOf("WEEK_EXISTS"), asking.issues.map { it.code })
+            assertEquals(n, asking.plannedWeek?.number)
+            // The evidence it needs is the week before, not its own records, which the approval deletes.
+            assertTrue(evaluate(again(n), s = sessions.filterNot { it.sessionPlanId!!.startsWith("w$n-") }).issues.none { it.code == "OUTLINE_NO_DATA" })
+            assertTrue(evaluate(again(n), s = sessions.filterNot { it.sessionPlanId!!.startsWith("w${n - 1}-") }).issues.any { it.code == "OUTLINE_NO_DATA" })
+            // The approved version keeps the same place and base.
+            val applied = evaluate(proposal(n), replacing = false)
+            assertTrue(applied.alreadyApplied); assertEquals(n, applied.plannedWeek?.number); assertEquals("w${n - 1}", applied.base?.id)
+        }
+    }
+
+    @Test fun `a replacement is held to the targets and the block of its own week`() {
+        val (program, sessions) = upTo(4)
+        fun codes(p: WeekProposal) = ProposalRules.evaluate(p, library(program), emptySet(), RuleSettings(newExercise = Severity.OFF), outline, sessions, true).issues.map { it.code }
+        // Week 4 is a deload and week 5 is not: the volume check only applies in the place of week 4.
+        assertTrue("OUTLINE_DELOAD" in codes(proposal(4, w = week(4, sets = 4))))
+        assertTrue("OUTLINE_RIR" in codes(proposal(4, w = week(4, rir = 0))))
+        assertTrue("OUTLINE_BLOCK" in codes(again(4, blockId = "faro-b2")))
+    }
+
+    @Test fun `an earlier week with weeks after it still cannot be replaced`() {
+        val (program, sessions) = upTo(4)
+        val e = ProposalRules.evaluate(again(2), library(program), emptySet(), RuleSettings(newExercise = Severity.OFF), outline, sessions, true)
+        assertEquals(listOf("WEEK_NOT_LAST"), e.issues.map { it.code })
+        assertEquals(2, e.plannedWeek?.number); assertEquals("w1", e.base?.id)
+        // Without a plan the week before in its block is the base too.
+        val open = ProposalRules.evaluate(again(2), library(program), emptySet(), RuleSettings(newExercise = Severity.OFF), replacing = true)
+        assertEquals("w1", open.base?.id)
+    }
+
+    @Test fun `the next week is still checked as the next one`() {
+        val (program, sessions) = upTo(4)
+        val five = ProposalRules.evaluate(proposal(5), library(program), emptySet(), RuleSettings(newExercise = Severity.OFF), outline, sessions)
+        assertTrue("${five.issues}", five.issues.isEmpty())
+        assertEquals(5, five.plannedWeek?.number)
+        assertEquals("w3", five.base?.id)
+        assertTrue(ProposalRules.evaluate(proposal(5, blockId = "faro-b1"), library(program), emptySet(), RuleSettings(), outline, sessions).blocking.any { it.code == "OUTLINE_BLOCK" })
+    }
+
     @Test fun `context carries plans and next weeks, and rejects a brief without its plan`() {
         val brief = PlanOutlines.brief(outline, null, emptyList())
         val ctx = ExchangePackage(1, ExchangeType.TrainingContext, "ctx", "2026-11-07T12:00:00Z",

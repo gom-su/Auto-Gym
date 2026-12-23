@@ -77,10 +77,6 @@ object ProposalRules {
     val REST_RANGE_SECONDS = 45..120
 
     /**
-     * Evaluates [proposal] against the saved [library]. Comparisons use the base week: the last saved week of the
-     * target block. [knownExerciseIds] are IDs seen in programs, history or the catalog.
-     */
-    /**
      * The program as it would be after approving [p]: the week appended to its block. With an activated [outline],
      * a block the plan defines is created when its first week arrives, and so is the program itself for week 1.
      * Null when the target program or block is unknown.
@@ -101,6 +97,11 @@ object ProposalRules {
             if (b.id == p.blockId) b.copy(weeks = b.weeks.map { if (it.id == p.week.id) p.week else it }) else b
         })
 
+    /**
+     * Evaluates [proposal] against the saved [library]. Comparisons use the base week: with an activated plan, the week
+     * before in the plan; without one, the week before in the target block. [knownExerciseIds] are IDs seen in programs,
+     * history or the catalog.
+     */
     fun evaluate(proposal: WeekProposal, library: ProgramLibrary, knownExerciseIds: Set<String>, settings: RuleSettings,
                  outline: PlanOutline? = null, sessions: List<SessionResult> = emptyList(),
                  /** The user asked to replace the saved week; [replacedRecords] is what its approval deletes. */
@@ -160,9 +161,10 @@ object ProposalRules {
                 }
             }
         }
-        val base = if (plan != null) outlineChecks(proposal, program, plan, alreadyApplied,
+        val position = planPosition(proposal, program)
+        val base = if (plan != null) outlineChecks(proposal, program, plan, position, alreadyApplied,
             sessions.filter { it.programId == null || it.programId == proposal.programId }, settings, ::add)
-            else block?.weeks?.lastOrNull { it.id != week.id }
+            else block?.weeks?.takeWhile { it.id != week.id }?.lastOrNull()
         val proposed = week.summary()
         week.days.flatMap { it.exercises }.filter { e -> e.workSets().any { it.rir == 0 } }.distinctBy { it.name }.forEach {
             add("RIR_ZERO", settings.rirZero, "${it.name}: prescribe series al fallo (RIR 0).", "Tiene series al fallo (RIR 0).", it.exerciseId, it.name)
@@ -258,30 +260,29 @@ object ProposalRules {
             if (differences.isEmpty()) differences += "Sin cambios respecto a ${base.name}."
         }
         return ProposalEvaluation(proposal, base, issues, differences, alreadyApplied, blockName = block?.name ?: plannedBlock?.name,
-            plannedWeek = plan?.weeks?.getOrNull(PlanOutlines.programWeeks(program).let { saved ->
-                // A version of a saved week belongs in that week's place; the rules above still check it as the next one.
-                saved.indexOfFirst { it.second.id == proposal.week.id }.takeIf { it >= 0 } ?: (planPosition(proposal, program, alreadyApplied) - 1) }),
-            plannedWeeks = plan?.weeks?.size)
+            plannedWeek = plan?.weeks?.getOrNull(position - 1), plannedWeeks = plan?.weeks?.size)
     }
 
-    /** 1-based place of the proposed week in its plan: its own place once applied, otherwise the next one. */
-    private fun planPosition(p: WeekProposal, program: TrainingProgram?, alreadyApplied: Boolean): Int {
+    /**
+     * 1-based place of the proposed week in its plan. A week already saved keeps its own place, whether this is its approved
+     * version or one that would replace it; any other week is the next one. The rules and the review both use this.
+     */
+    private fun planPosition(p: WeekProposal, program: TrainingProgram?): Int {
         val weeks = PlanOutlines.programWeeks(program)
-        return if (alreadyApplied) weeks.indexOfFirst { it.second.id == p.week.id } + 1 else weeks.size + 1
+        return weeks.indexOfFirst { it.second.id == p.week.id }.let { if (it >= 0) it else weeks.size } + 1
     }
 
     /**
      * Checks against the activated plan and returns the base week for comparisons: the previous week of the plan,
      * skipping deloads unless there is nothing else, so progression after a deload is measured against real work.
      */
-    private fun outlineChecks(p: WeekProposal, program: TrainingProgram?, plan: PlanOutline, alreadyApplied: Boolean,
+    private fun outlineChecks(p: WeekProposal, program: TrainingProgram?, plan: PlanOutline, position: Int, alreadyApplied: Boolean,
                               sessions: List<SessionResult>, settings: RuleSettings,
                               add: (ValidationIssue) -> Unit): WeekPlan? {
         fun add(code: String, severity: Severity, message: String, plain: String) = add(ValidationIssue(code, severity, message, plain))
         fun target(code: String, exerciseId: String, name: String, message: String, plain: String) =
             add(ValidationIssue(code, settings.outlineTargets, message, plain, name, exerciseId))
         val weeks = PlanOutlines.programWeeks(program)
-        val position = planPosition(p, program, alreadyApplied)
         PlanOutlines.conflicts(plan, program).forEach { add("OUTLINE_PROGRAM", Severity.BLOCKING, it, "Las semanas guardadas de tu programa no coinciden con tu plan.") }
         if (position > plan.weeks.size) {
             add("OUTLINE_COMPLETE", Severity.BLOCKING, "El plan ${plan.name} tiene ${plan.weeks.size} semanas; no se añade una semana $position. El ciclo requiere evaluación.",
