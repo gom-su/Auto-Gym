@@ -317,8 +317,8 @@ class MainActivity : ComponentActivity() {
                     }, proposalModel::approve, proposalModel::reject, proposalModel::saveRules,
                     proposalModel::addExpectation, proposalModel::setManualOutcome, proposalModel::previewReplacement,
                     generation = generateUi, regeneration = com.example.workoutpoc.proposal.RegenerationActions(
-                        proposal = { importId, feedback -> generateModel.prepareRegeneration(importId); generateModel.generate(feedback) },
-                        savedWeek = { programId, weekId, feedback -> generateModel.prepareWeekRegeneration(programId, weekId); generateModel.generate(feedback) },
+                        proposal = { importId, feedback -> proposalModel.clearMessage(); generateModel.prepareRegeneration(importId); generateModel.generate(feedback) },
+                        savedWeek = { programId, weekId, feedback -> proposalModel.clearMessage(); generateModel.prepareWeekRegeneration(programId, weekId); generateModel.generate(feedback) },
                         answer = generateModel::answer, stop = generateModel::cancel, addKey = { nav.open(Destination.Generate) }))
             }
             Destination.Generate -> {

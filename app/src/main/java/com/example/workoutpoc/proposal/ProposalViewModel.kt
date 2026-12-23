@@ -91,6 +91,9 @@ class ProposalViewModel(application: Application) : AndroidViewModel(application
         else { followed = importId; refresh() }
     }
 
+    /** Another request starts from the review: what it reports is read there, so an earlier result must not cover it. */
+    fun clearMessage() { mutableUi.value = mutableUi.value.copy(message = null) }
+
     /** Shows the evaluation of replacing the saved week, or returns to the normal one. Nothing is written here. */
     fun previewReplacement(on: Boolean) = operation {
         val id = mutableUi.value.selected ?: return@operation
