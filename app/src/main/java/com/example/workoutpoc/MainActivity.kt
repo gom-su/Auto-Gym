@@ -307,17 +307,29 @@ class MainActivity : ComponentActivity() {
             Destination.Proposals -> {
                 val proposalState by proposalModel.state.collectAsStateWithLifecycle()
                 val proposalUi by proposalModel.ui.collectAsStateWithLifecycle()
+                val generateUi by generateModel.ui.collectAsStateWithLifecycle()
+                LaunchedEffect(generateUi.savedImportId) { generateUi.savedImportId?.let(proposalModel::follow) }
                 com.example.workoutpoc.proposal.ProposalScreen(proposalState, proposalUi, { nav.back(); programModel.restore() },
-                    proposalModel::refresh, proposalModel::select, proposalModel::approve, proposalModel::reject, proposalModel::saveRules,
+                    proposalModel::refresh, { importId ->
+                        // Leaving a review drops a regeneration that failed or was cancelled there: not one in progress, nor
+                        // the week that Hoy asked to generate again and still waits in Generar siguiente semana.
+                        val open = proposalUi.selected
+                        val askedHere = open != null && (generateUi.regeneratingId == open || generateUi.regeneratingWeekId != null &&
+                            proposalState.decisions.any { it.importId == open && it.weekId == generateUi.regeneratingWeekId })
+                        if (askedHere && !generateUi.busy && generateUi.questions == null) generateModel.cancelRegeneration()
+                        proposalModel.select(importId)
+                    }, proposalModel::approve, proposalModel::reject, proposalModel::saveRules,
                     proposalModel::addExpectation, proposalModel::setManualOutcome, proposalModel::previewReplacement,
-                    onRegenerate = { importId -> generateModel.prepareRegeneration(importId); nav.open(Destination.Generate) },
-                    onRegenerateWeek = { programId, weekId -> generateModel.prepareWeekRegeneration(programId, weekId); nav.open(Destination.Generate) })
+                    generation = generateUi, regeneration = com.example.workoutpoc.proposal.RegenerationActions(
+                        proposal = { importId, feedback -> proposalModel.clearMessage(); generateModel.prepareRegeneration(importId); generateModel.generate(feedback) },
+                        savedWeek = { programId, weekId, feedback -> proposalModel.clearMessage(); generateModel.prepareWeekRegeneration(programId, weekId); generateModel.generate(feedback) },
+                        answer = generateModel::answer, stop = generateModel::cancel, addKey = { nav.open(Destination.Generate) }))
             }
             Destination.Generate -> {
                 val generateUi by generateModel.ui.collectAsStateWithLifecycle()
                 com.example.workoutpoc.agent.GenerateScreen(generateUi, nav::back, generateModel::refresh, generateModel::saveKey,
                     generateModel::clearKey, generateModel::generate, generateModel::answer, generateModel::cancel,
-                    { nav.open(Destination.Proposals) }, { nav.open(Destination.Plans) },
+                    { generateUi.savedImportId?.let { proposalModel.open(it) }; nav.open(Destination.Proposals) }, { nav.open(Destination.Plans) },
                     onCancelRegeneration = generateModel::cancelRegeneration)
             }
             Destination.Migration -> {

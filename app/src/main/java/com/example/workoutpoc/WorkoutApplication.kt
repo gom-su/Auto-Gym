@@ -49,7 +49,8 @@ class WorkoutApplication : Application() {
             }, sessions = { repository.restore(); repository.archived.value.sessions + repository.state.value },
             outlines = { outlines.restore(); outlines.outlines.value.active },
             weekRecords = { programId, weekId -> repository.restore(); repository.weekRecordCount(programId, weekId) },
-            deleteWeekRecords = { programId, weekId -> repetition.deleteRecords(programId, weekId) })
+            deleteWeekRecords = { programId, weekId -> repetition.deleteRecords(programId, weekId) },
+            weekAttempts = { programId, weekId -> repetition.currentAttempt(programId, weekId) })
     }
     val outlines: com.example.workoutpoc.planning.PlanOutlineRepository by lazy {
         com.example.workoutpoc.planning.PlanOutlineRepository(DataStoreFactory.create(

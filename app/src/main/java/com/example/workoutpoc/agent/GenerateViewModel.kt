@@ -3,8 +3,8 @@ package com.example.workoutpoc.agent
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.workoutpoc.exchange.ExchangeCodec
 import com.example.workoutpoc.exchange.ExchangeType
+import com.example.workoutpoc.exchange.WeekProposal
 import com.example.workoutpoc.exchange.localExchange
 import com.example.workoutpoc.exchange.toSessionResult
 import com.example.workoutpoc.home.HomePlanner
@@ -13,6 +13,7 @@ import com.example.workoutpoc.planning.NextWeekBrief
 import com.example.workoutpoc.planning.PlanOutline
 import com.example.workoutpoc.planning.PlanOutlines
 import com.example.workoutpoc.planning.weekProgress
+import com.example.workoutpoc.proposal.digest
 import com.example.workoutpoc.workoutApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
 data class GenerateUiState(
@@ -41,6 +41,8 @@ data class GenerateUiState(
     val questions: List<AgentQuestion>? = null,
     /** Week number of the proposal this screen just saved. */
     val savedWeek: Int? = null,
+    /** That proposal, and how it differs from the previous week in one line. */
+    val savedImportId: String? = null, val savedDigest: String? = null,
     val savedPlan: String? = null,
     /** All days of the final week have records or an explicit not-performed mark. */
     val cycleReady: Boolean = false
@@ -121,22 +123,23 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
     fun regenerate(importId: String, feedback: String) = operation(generating = true) { regenerateNow(importId, feedback) }
 
     private suspend fun regenerateNow(importId: String, feedback: String) {
-        app.proposals.restore(); app.exchanges.restore()
+        app.proposals.restore(); app.exchanges.restore(); app.programs.restore()
         if (app.proposals.decisionFor(importId) != null) throw AgentException("Solo se regenera una propuesta pendiente.")
         val previous = app.exchanges.archive.value.packages.find { it.importId == importId && it.proposal != null }
             ?: throw AgentException("La propuesta ya no está guardada.")
-        val reference = compact.encodeToString(previous.proposal)
-        val note = "Feedback del usuario: ${feedback.trim()}\n\nVersión anterior, a corregir (no la copies si el feedback pide cambios):\n$reference"
-        startGeneration(note, supersedes = importId, regenerates = null)
+        val proposal = previous.proposal!!
+        // A version of a week that is already saved is made again as that week: the next one of the plan is another.
+        val saved = PlanOutlines.programWeeks(app.programs.library.value.programs.find { it.id == proposal.programId }).any { it.second.id == proposal.week.id }
+        startGeneration(feedback, supersedes = importId, regenerates = if (saved) proposal.programId to proposal.week.id else null, previous = proposal)
     }
 
-    private suspend fun startGeneration(note: String, supersedes: String?, regenerates: Pair<String, String>?) {
+    private suspend fun startGeneration(note: String, supersedes: String?, regenerates: Pair<String, String>?, previous: WeekProposal? = null) {
         discard()
         replacing = supersedes
-        mutableUi.value = mutableUi.value.copy(savedWeek = null, savedPlan = null, questions = null)
+        mutableUi.value = mutableUi.value.copy(savedWeek = null, savedImportId = null, savedDigest = null, savedPlan = null, questions = null)
         val key = app.apiKey.key() ?: throw AgentException("Guarda primero tu llave API de Claude.")
         // Building and encoding the whole history is kept off the main thread.
-        val (data, defaultJson) = withContext(Dispatchers.Default) { app.localExchange(ExchangeType.TrainingContext).let { it to compact.encodeToString(it) } }
+        val (data, defaultJson) = withContext(Dispatchers.Default) { app.localExchange(ExchangeType.TrainingContext).let { it to WeekPrompts.compact.encodeToString(it) } }
         val context = data.context!!
         app.weekAnnotations.restore()
         val annotations = app.weekAnnotations.annotations.value
@@ -150,9 +153,10 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
                 val program = context.programs.find { it.id == regenerates.first }
                 PlanOutlines.regenerationBrief(outline, program, context.history.sessions, regenerates.second, weekProgress(program, states, annotations))
             }
-        val contextJson = if (regenerates == null) defaultJson else compact.encodeToString(context.copy(nextWeeks = listOf(brief)))
-        val newCycle = regenerates == null && HomePlanner.summary(context.programs, context.outlines, states, annotations).cycleComplete
-        if (!newCycle && brief.status == BriefStatus.CYCLE_COMPLETE)
+        val contextJson = if (regenerates == null) defaultJson else WeekPrompts.compact.encodeToString(context.copy(nextWeeks = listOf(brief)))
+        // Another version of a week is never a new plan, even when the cycle ended meanwhile.
+        val newCycle = regenerates == null && previous == null && HomePlanner.summary(context.programs, context.outlines, states, annotations).cycleComplete
+        if (!newCycle && previous == null && brief.status == BriefStatus.CYCLE_COMPLETE)
             throw AgentException("Termina de registrar los días de la última semana antes de generar el nuevo plan.")
         if (!newCycle && brief.status != BriefStatus.READY) throw AgentException(brief.message)
         app.proposals.restore(); app.exchanges.restore()
@@ -161,18 +165,17 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
         val prompt = withContext(Dispatchers.IO) { app.assets.open(if (newCycle) PLAN_PROMPT_ASSET else PROMPT_ASSET).use { it.readBytes().decodeToString() } }
         val opened = chats.open(key, if (newCycle) PlanPrompts.system(prompt) else WeekPrompts.system(prompt))
         chat = opened; week = brief.weekNumber
-        val userNote = note.trim().take(MAX_NOTE).ifBlank { null }
         if (newCycle) {
             val archived = app.exchanges.archive.value.packages.mapNotNull { it.outline }
             val started = PlanGeneration(opened, data.context!!, archived, cycleComplete = newCycle)
             planGeneration = started
-            show(started.start(contextJson, LocalDate.now().toString(), userNote))
+            show(started.start(contextJson, LocalDate.now().toString(), note))
         } else {
             // Regenerating is asking to replace the saved week, so finding it in the program is expected. Approving still asks.
             val started = WeekGeneration(opened, brief, taken, { p -> app.proposals.check(p).blocking
                 .filterNot { it.code == "WEEK_EXISTS" && p.week.id == regenerates?.second }.map { it.message } }, replaces = regenerates?.second)
             generation = started
-            show(started.start(contextJson, LocalDate.now().toString(), userNote))
+            show(started.start(contextJson, LocalDate.now().toString(), note, previous))
         }
     }
 
@@ -180,7 +183,7 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
     fun answer(answers: List<String>) = operation(generating = true) {
         val questions = mutableUi.value.questions ?: return@operation
         if (answers.size != questions.size || answers.any { it.isBlank() }) throw AgentException("Responde todas las preguntas.")
-        val paired = questions.zip(answers.map { it.trim().take(MAX_NOTE) })
+        val paired = questions.zip(answers.map { WeekPrompts.note(it).orEmpty() })
         show(planGeneration?.answer(paired) ?: generation?.answer(paired)
             ?: throw AgentException("La generación ya no está activa. Vuelve a generar."))
     }
@@ -211,13 +214,19 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
                 superseded?.let { app.exchanges.removeSuperseded(it) }
                 // Shown as saved at once: a cancellation or a failed reload after this point must not hide it.
                 val plan = step.pkg.outline
-                mutableUi.value = mutableUi.value.copy(questions = null, savedWeek = week, savedPlan = plan?.name, regeneratingId = null, regeneratingWeekId = null,
+                mutableUi.value = mutableUi.value.copy(questions = null, savedWeek = week, savedImportId = step.pkg.importId.takeIf { plan == null },
+                    savedPlan = plan?.name, regeneratingId = null, regeneratingWeekId = null,
                     message = if (plan != null) "Nuevo plan de 12 semanas guardado. Revísalo y actívalo en Planes de periodización."
                         else "Propuesta de la semana $week guardada. Queda pendiente de tu aprobación.")
                 discard(); load()
+                if (plan == null) mutableUi.value = mutableUi.value.copy(savedDigest = digest(step.pkg.importId))
             }
         }
     }
+
+    /** Only a preview of the review: a proposal that cannot be compared is still saved and can be opened. */
+    private suspend fun digest(importId: String): String? = try { app.proposals.evaluate(importId).digest() }
+        catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
     private suspend fun load() {
         // An unreadable key is reported, and the rest of the screen still loads so it can be replaced.
@@ -286,9 +295,6 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
     private companion object {
         const val PROMPT_ASSET = "prompts/week-proposal.txt"
         const val PLAN_PROMPT_ASSET = "prompts/next-cycle.txt"
-        const val MAX_NOTE = 2000
         const val CANCELLED = "Generación cancelada."
-        /** The same content as an export, without the indentation: about half the tokens. */
-        val compact = Json(ExchangeCodec.json) { prettyPrint = false }
     }
 }

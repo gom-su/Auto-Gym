@@ -15,8 +15,9 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.example.workoutpoc.domain.SessionComment
 import com.example.workoutpoc.planning.*
-import com.example.workoutpoc.proposal.WeekApprovalSection
+import com.example.workoutpoc.proposal.DayReviewCard
 import com.example.workoutpoc.proposal.buildReviewedWeek
+import com.example.workoutpoc.proposal.unbroken
 import com.example.workoutpoc.ui.theme.AutoGymTheme
 import org.junit.Assert.*
 import org.junit.Test
@@ -41,25 +42,25 @@ class WeekApprovalSurfaceDeviceTest {
             SessionComment("c-day", "Día de técnica", 1, "program", dayId = "day-a"),
             SessionComment("c-ex", "Ajustar agarre en B", 2, "program", exerciseId = "row", dayId = "day-b"),
             SessionComment("c-set", "Mantener esta aproximación", 3, "program", exerciseId = "row", setIndex = 0, dayId = "day-b"))
-        val reviewed = buildReviewedWeek(week, "program", comments, emptyList())
+        val reviewed = buildReviewedWeek(week, "program", comments)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.setContent {
                     AutoGymTheme {
                         Surface {
                             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)) { WeekApprovalSection(reviewed) }
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) { reviewed.days.forEach { DayReviewCard(it, compared = false) } }
                         }
                     }
                 }
             }
-            assertNotNull(device.wait(Until.findObject(By.text("Semana completa")), 6_000))
+            assertNotNull(device.wait(Until.findObject(By.text("Día A")), 6_000))
             freshTree()
             val dayA = device.findObject(By.text("Día A"))!!
-            val commentA = device.findObject(By.text("Comentario del día: Día de técnica"))!!
+            val commentA = device.findObject(By.text("Tu comentario: Día de técnica"))!!
             val dayB = device.findObject(By.text("Día B"))!!
-            val commentB = device.findObject(By.text("Comentario: Ajustar agarre en B"))!!
-            val commentSet = device.findObject(By.text("Comentario de la serie: Mantener esta aproximación"))!!
+            val commentB = device.findObject(By.text("Tu comentario: Ajustar agarre en B"))!!
+            val commentSet = device.findObject(By.text("Tu comentario en la serie 1: Mantener esta aproximación"))!!
             val dayD = device.findObject(By.text("Día D · solo cardio"))!!
             assertTrue(dayA.visibleBounds.top < commentA.visibleBounds.top)
             assertTrue(commentA.visibleBounds.top < dayB.visibleBounds.top)
@@ -67,10 +68,10 @@ class WeekApprovalSurfaceDeviceTest {
             assertTrue(commentB.visibleBounds.top < commentSet.visibleBounds.top)
             assertTrue(commentSet.visibleBounds.top < dayD.visibleBounds.top)
             assertEquals(2, device.findObjects(By.text("Remo")).size)
-            assertEquals(1, device.findObjects(By.text("Comentario: Ajustar agarre en B")).size)
-            assertTrue(device.findObject(By.textStartsWith("Serie 1 · Trabajo"))!!.text.contains("RIR 2"))
-            assertFalse(device.findObject(By.textStartsWith("Serie 1 · Aproximación"))!!.text.contains("RIR"))
-            assertNotNull(device.findObject(By.text("Cardio · Bicicleta · 30 min")))
+            assertEquals(1, device.findObjects(By.text("Tu comentario: Ajustar agarre en B")).size)
+            assertNotNull(device.findObject(By.text(unbroken("1 × 8 · 30 kg · RIR 2 · descanso 75 s"))))
+            assertNotNull(device.findObject(By.text(unbroken("Aproximación: 1 × 12 · 20 kg · descanso 1 min"))))
+            assertNotNull(device.findObject(By.text(unbroken("Bicicleta · 30 min"))))
             val image = File(app.getExternalFilesDir(null), "approval-review.png")
             assertTrue(device.takeScreenshot(image))
             device.executeShellCommand("cp ${image.absolutePath} /sdcard/Download/codex-week-approval.png")
