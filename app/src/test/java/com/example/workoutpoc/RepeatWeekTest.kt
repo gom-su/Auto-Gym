@@ -361,9 +361,9 @@ class RepeatWeekTest {
         repetition.repeat("program", "w1"); train("w1", "A", p = one); close(one)
         val repeated = ExchangeCodec.encode(context())
         assertEquals(context(), ExchangeCodec.decode(repeated))
-        assertEquals("only the session of the repeat says so", 1, Regex("\"weekAttempt\": 2").findAll(repeated).count())
-        assertTrue(repeated.contains("\"referenceAttempt\": 2"))
-        for (bad in listOf(repeated.replace("\"weekAttempt\": 2", "\"weekAttempt\": 0"), repeated.replace("\"referenceAttempt\": 2", "\"referenceAttempt\": 3")))
+        assertEquals("only the session of the repeat says so", 1, Regex("\"weekAttempt\":2").findAll(repeated).count())
+        assertTrue(repeated.contains("\"referenceAttempt\":2"))
+        for (bad in listOf(repeated.replace("\"weekAttempt\":2", "\"weekAttempt\":0"), repeated.replace("\"referenceAttempt\":2", "\"referenceAttempt\":3")))
             try { ExchangeCodec.decode(bad); fail("Accepted an impossible attempt") } catch (_: ProgramValidationException) { }
     }
 

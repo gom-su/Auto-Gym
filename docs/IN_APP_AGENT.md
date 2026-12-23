@@ -40,6 +40,8 @@ To the Claude API (Anthropic), over HTTPS, only when you tap the button:
 - the local context: saved programs, recorded sessions, the active plan and earlier cycle outlines, the next-week brief, planning answers, and dated body measurements including unit, method and optional measurement conditions;
 - your note for the week and your answers to Claude's questions.
 
+The whole history is sent, as compact JSON. It can take up to 1 MiB, about 21 weeks at 100 sets a week or 33 at 60 ([size limit](JSON_EXCHANGE.md#size-limit)). Over that, nothing is sent, and the message says to save a backup and delete the oldest sessions or plans.
+
 Measurements recorded in **Progreso > Cuerpo** are included in both weekly and next-cycle requests. Muscle mass and lean mass stay distinct, and visceral fat is a scale rating; the prompt compares only matching metrics, units and methods (weight across methods too) and treats masses as calculations. Nothing is sent in the background. Manual copy/file export still uses the existing measurements checkbox.
 
 ## What the app accepts
@@ -55,7 +57,7 @@ The message says what happened: a rejected or revoked key, no permission for the
 
 ## Model and cost
 
-Requests use `claude-sonnet-5-6` at high effort, streamed. The cost of one generation depends mostly on how much history the context holds; it is charged to your API account.
+Requests use `claude-sonnet-5-6` at high effort, streamed. The cost of one generation depends mostly on how much history the context holds; it is charged to your API account. At $2 per million input tokens (2026-12-23), a 12-week cycle of 100 sets a week is about $0.45–0.60 of input per request, and each round of questions sends it again.
 
 ## Verification (2026-11-10)
 

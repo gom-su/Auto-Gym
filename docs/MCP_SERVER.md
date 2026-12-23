@@ -20,6 +20,12 @@
 - **`create_plan_outline`** and **`get_next_week_brief`:** create a multi-week plan for the user to activate, and read which week to plan next with its targets and reference records. For a program with an active plan, `create_week_proposal` only accepts the week and block the brief names. See [multi-week plans](PLAN_OUTLINE.md) and the [agent prompts](AGENT_PROMPTS.md).
 - **`list_created_proposals`:** lists the files in the outbox. Whether one was approved is only known in the app.
 
+Results and written files are compact JSON, without indentation: the agent reads the same content in far fewer tokens.
+
+## Size limit
+
+The server takes the same packages as the app: at most 1 MiB of content, without counting the whitespace between JSON tokens, in a file of up to 8 MiB ([size limit](JSON_EXCHANGE.md#size-limit)). A context exported by the app always fits. A package it writes is held to the same 1 MiB, with its envelope when it is signed.
+
 ## Setup
 
 1. In the app, export the context file (above) and copy it to your computer.

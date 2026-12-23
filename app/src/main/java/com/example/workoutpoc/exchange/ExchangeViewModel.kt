@@ -27,6 +27,7 @@ class ExchangeViewModel(application: Application) : AndroidViewModel(application
 
     /** Plain packages are the user's own import; signed envelopes must verify against a paired key first (INT-02). */
     private suspend fun prepare(text: String) {
+        withContext(Dispatchers.Default) { ExchangeCodec.checkSize(text) }
         if (com.example.workoutpoc.sync.SignedSync.isEnvelope(text)) {
             app.sync.restore()
             when (val v = app.sync.check(text)) {
@@ -58,19 +59,7 @@ class ExchangeViewModel(application: Application) : AndroidViewModel(application
     }
     fun previewFile(uri: Uri) = operation {
         val text = withContext(Dispatchers.IO) {
-            app.contentResolver.openInputStream(uri)?.use {
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                while (output.size() <= ExchangeCodec.MAX_BYTES) {
-                    val count = it.read(buffer, 0, minOf(buffer.size, ExchangeCodec.MAX_BYTES + 1 - output.size()))
-                    if (count == -1) break
-                    output.write(buffer, 0, count)
-                }
-                val bytes = output.toByteArray()
-                if (bytes.size > ExchangeCodec.MAX_BYTES) throw ProgramValidationException("El archivo supera 1 MiB.")
-                try { bytes.decodeToString(throwOnInvalidSequence = true) }
-                catch (_: Exception) { throw ProgramValidationException("El archivo debe estar codificado en UTF-8.") }
-            } ?: throw ProgramValidationException("No se pudo abrir el archivo.")
+            app.contentResolver.openInputStream(uri)?.use(ExchangeCodec::readText) ?: throw ProgramValidationException("No se pudo abrir el archivo.")
         }
         prepare(text)
     }
@@ -99,7 +88,8 @@ class ExchangeViewModel(application: Application) : AndroidViewModel(application
             else "Este intercambio ya estaba guardado. No se crearon duplicados.")
     }
     fun generate(type: ExchangeType) = operation {
-        val data = app.localExchange(type)
+        // Building and encoding the whole history is kept off the main thread.
+        val data = withContext(Dispatchers.Default) { app.localExchange(type) }
         mutableUi.value = mutableUi.value.copy(preview = data, message = "Revisa el JSON antes de compartir. El contexto incluye tus mediciones corporales con fecha y método; elige si las incluyes al copiar o exportar. La demo se identifica como tal.")
     }
 
@@ -111,8 +101,10 @@ class ExchangeViewModel(application: Application) : AndroidViewModel(application
     fun copy(includeMeasurements: Boolean) = operation {
         val data = ui.value.preview ?: return@operation
         val text = withContext(Dispatchers.Default) { exportText(data, includeMeasurements) }
-        app.getSystemService(android.content.ClipboardManager::class.java)
-            .setPrimaryClip(android.content.ClipData.newPlainText("Auto-Gym JSON", text))
+        val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+        try { clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Auto-Gym JSON", text)) }
+        // Android can refuse a text this long (TransactionTooLargeException, wrapped in a RuntimeException): it needs a file.
+        catch (_: RuntimeException) { throw ProgramValidationException("Tu historial es demasiado largo para el portapapeles. Usa Exportar archivo JSON.") }
         mutableUi.value = mutableUi.value.copy(message = "JSON copiado al portapapeles del sistema.")
     }
     private fun exportText(data: ExchangePackage, includeMeasurements: Boolean) = ExchangeCodec.encode(

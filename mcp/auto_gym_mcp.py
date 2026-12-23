@@ -35,7 +35,12 @@ SERVER_INFO = {"name": "auto-gym", "version": "1.0.0"}
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 UNIT_BASES = {"KG": {"TOTAL", "PER_SIDE", "PER_HAND"}, "LB": {"TOTAL", "PER_SIDE", "PER_HAND"},
               "MACHINE_SETTING": {"MACHINE_SETTING"}, "BODYWEIGHT": {"BODYWEIGHT"}}
+# Largest package: its UTF-8 JSON without the whitespace between tokens. The app measures the same way (ExchangeCodec.MAX_BYTES).
 MAX_BYTES = 1_048_576
+# Largest file read, whitespace included: indentation alone makes a long history about four times bigger.
+MAX_TEXT_BYTES = 8 * MAX_BYTES
+# A JSON string, also an unterminated one, or whitespace between tokens. No branch can fail late, so hostile text stays linear.
+_STRING_OR_SPACE = re.compile(rb'"(?:[^"\\]+|\\.)*"?|[ \t\r\n]+', re.DOTALL)
 MAX_NON_WORK_SETS = 4
 
 
@@ -48,11 +53,22 @@ def _check(ok, message):
         raise ToolError(message)
 
 
+def content_bytes(raw):
+    """UTF-8 bytes of a JSON text without the whitespace between tokens, so the layout does not count."""
+    return len(raw) - sum(len(m.group()) for m in _STRING_OR_SPACE.finditer(raw) if not m.group().startswith(b'"'))
+
+
+def compact(data):
+    """JSON as it is sent to the agent and written to the outbox."""
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
 def load_context(path):
     """Reads and checks the single authorized context file. It is never modified."""
     with open(path, "rb") as f:
-        raw = f.read(MAX_BYTES + 1)
-    _check(len(raw) <= MAX_BYTES, "El contexto supera 1 MiB.")
+        raw = f.read(MAX_TEXT_BYTES + 1)
+    _check(len(raw) <= MAX_TEXT_BYTES and content_bytes(raw) <= MAX_BYTES,
+           "El contexto es demasiado grande: supera 1 MiB. Vuelve a exportarlo desde la app.")
     data = json.loads(raw.decode("utf-8"))
     _check(data.get("schemaVersion") in (1, 2) and data.get("type") == "TrainingContext" and isinstance(data.get("context"), dict),
            "El archivo autorizado no es un contexto de entrenamiento v1.")
@@ -419,11 +435,11 @@ class Server:
                    "createdAt": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
                    "context": None, "proposal": None, "results": None}
         package[key] = payload
-        text = json.dumps(package, ensure_ascii=False, indent=2)
-        _check(len(text.encode("utf-8")) <= MAX_BYTES, "El paquete supera 1 MiB.")
+        text = compact(package)
         if self.sign_key:
-            text = json.dumps(sign(self.sign_key[0], self.sign_key[1], payload_type, text), ensure_ascii=False, indent=2)
-            _check(len(text.encode("utf-8")) <= MAX_BYTES, "El envío firmado supera 1 MiB.")
+            text = compact(sign(self.sign_key[0], self.sign_key[1], payload_type, text))
+        # The app checks the whole file, so for a signed one the envelope counts too.
+        _check(len(text.encode("utf-8")) <= MAX_BYTES, "El paquete supera 1 MiB. Acorta sus textos y vuelve a crearlo.")
         path = os.path.join(self.outbox, import_id + ".json")
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -448,7 +464,7 @@ class Server:
                 params = msg.get("params") or {}
                 try:
                     value = self.call(params.get("name"), params.get("arguments"))
-                    result = {"content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False, indent=2)}], "isError": False}
+                    result = {"content": [{"type": "text", "text": compact(value)}], "isError": False}
                 except (ToolError, OSError, ValueError, KeyError, TypeError) as e:
                     result = {"content": [{"type": "text", "text": f"Error: {e}"}], "isError": True}
             else:

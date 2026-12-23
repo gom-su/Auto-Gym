@@ -35,7 +35,7 @@ fun ExchangeScreen(archive: ExchangeArchive, ui: ExchangeUiState, onBack: () -> 
                 ContentCard {
                     Text("Importar", style = MaterialTheme.typography.titleMedium)
                     PrimaryAction("Importar archivo de intercambio", onFile, enabled = ui.ready && !ui.busy, icon = AppIcons.Upload)
-                    OutlinedTextField(text, { if (it.length <= ExchangeCodec.MAX_BYTES) text = it },
+                    OutlinedTextField(text, { if (it.length <= ExchangeCodec.MAX_TEXT_BYTES) text = it },
                         label = { Text("JSON de intercambio") }, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp))
                     SecondaryAction("Revisar intercambio", { onText(text) }, enabled = ui.ready && !ui.busy && text.isNotBlank())
                 }

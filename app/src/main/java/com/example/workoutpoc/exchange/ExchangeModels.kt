@@ -8,6 +8,8 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.time.Instant
 
 @Serializable enum class ExchangeType { TrainingContext, WeekProposal, TrainingResults, PlanOutline }
@@ -72,24 +74,76 @@ import java.time.Instant
 )
 
 object ExchangeCodec {
+    /**
+     * Largest package, measured by [contentBytes]: its UTF-8 JSON without the whitespace between tokens, which is how the
+     * app sends, exports and stores it. The MCP server measures the same way, so both take the same packages.
+     */
     const val MAX_BYTES = 1_048_576
+    /**
+     * Largest text read, whitespace included. It has to be larger than [MAX_BYTES] because indentation alone makes a long
+     * history about four times bigger, and a package that another tool indented is still the same package.
+     */
+    const val MAX_TEXT_BYTES = 8 * MAX_BYTES
+    private const val FILE_TOO_LARGE = "El archivo es demasiado grande: supera 1 MiB. Comprueba que elegiste el correcto."
+    /** What a person can do when the history itself is the problem. */
+    const val SHORTEN_HISTORY = "Guarda un respaldo en Ajustes y borra tus sesiones o planes más antiguos."
     /** Version written by this app: packages carry comments, preferred units, set kinds and cardio days (v2). */
     const val SCHEMA_VERSION = 2
     /** Versions this app reads. v1 packages stay valid; an older app reading v2 reports the version it does not know. */
     val READABLE_VERSIONS = setOf(1, SCHEMA_VERSION)
+    /** Indented, to review on screen. It also gives redacted exports their stable identity ([ExchangePrivacy]). */
     val json = Json { encodeDefaults = true; ignoreUnknownKeys = false; prettyPrint = true }
+    /** The same content without the indentation: what is sent, exported and stored. */
+    val compact = Json(json) { prettyPrint = false }
+
+    /** UTF-8 bytes of a JSON [text] without the whitespace between tokens, so the layout does not count. */
+    fun contentBytes(text: String): Int {
+        var bytes = 0
+        var quoted = false
+        var escaped = false
+        for (c in text) {
+            if (!quoted && (c == ' ' || c == '\n' || c == '\r' || c == '\t')) continue
+            bytes += if (c.code < 0x80) 1 else if (c.code < 0x800 || c.isSurrogate()) 2 else 3
+            if (escaped) escaped = false
+            else if (c == '"') quoted = !quoted
+            else if (c == '\\') escaped = quoted
+        }
+        return bytes
+    }
+
+    /** Refuses a huge text before anything parses it. */
+    fun checkSize(text: String) = requireValid(text.length <= MAX_TEXT_BYTES && contentBytes(text) <= MAX_BYTES, FILE_TOO_LARGE)
+
+    /** The text of a picked file: strict UTF-8, within the limits, and never more than one byte read past them. */
+    fun readText(input: InputStream): String {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (output.size() <= MAX_TEXT_BYTES) {
+            val count = input.read(buffer, 0, minOf(buffer.size, MAX_TEXT_BYTES + 1 - output.size()))
+            if (count == -1) break
+            output.write(buffer, 0, count)
+        }
+        requireValid(output.size() <= MAX_TEXT_BYTES, FILE_TOO_LARGE)
+        val text = try { output.toByteArray().decodeToString(throwOnInvalidSequence = true) }
+            catch (_: Exception) { invalid("El archivo debe estar codificado en UTF-8.") }
+        checkSize(text)
+        return text
+    }
+
     fun decode(text: String): ExchangePackage {
-        requireValid(text.toByteArray(Charsets.UTF_8).size <= MAX_BYTES, "El archivo supera 1 MiB.")
+        checkSize(text)
         val result = try { json.decodeFromString<ExchangePackage>(text) }
         catch (_: SerializationException) { throw ProgramValidationException("JSON incompatible: revisa campos, tipos y formato de intercambio v1.") }
         catch (_: IllegalArgumentException) { throw ProgramValidationException("JSON de intercambio no válido.") }
         validate(result)
+        // The app writes optional fields out, so what it would save and export can be larger than this text.
+        requireValid(contentBytes(compact.encodeToString(result)) <= MAX_BYTES, FILE_TOO_LARGE)
         return result
     }
     fun encode(data: ExchangePackage): String {
         validate(data)
-        return json.encodeToString(data).also {
-            requireValid(it.toByteArray(Charsets.UTF_8).size <= MAX_BYTES, "El intercambio supera 1 MiB; reduce su contenido.")
+        return compact.encodeToString(data).also {
+            requireValid(contentBytes(it) <= MAX_BYTES, "Tu historial supera 1 MiB, lo máximo que se puede enviar al agente. $SHORTEN_HISTORY")
         }
     }
     fun validate(data: ExchangePackage) {
@@ -173,7 +227,9 @@ object ExchangeCodec {
             }
         }
     }
-    private fun id(value: String) = requireValid(value.matches(Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")), "ID de intercambio no válido.")
+    /** Compiled once: a long history has thousands of IDs. */
+    private val ID = Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
+    private fun id(value: String) = requireValid(value.matches(ID), "ID de intercambio no válido.")
     private fun unique(ids: List<String>) = requireValid(ids.distinct().size == ids.size, "IDs duplicados en el intercambio.")
     private fun note(value: String) = requireValid(value.isNotBlank() && value.length <= 10000, "Texto vacío o demasiado largo.")
     private fun number(value: Double) = requireValid(value.isFinite() && value >= 0 && value <= 1e9, "Valor numérico fuera de rango.")
