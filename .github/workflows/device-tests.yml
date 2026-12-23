@@ -44,6 +44,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - name: Build the app and its tests
         run: |
           mkdir apks
@@ -72,6 +73,7 @@ jobs:
       matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
     env:
       SYSTEM_IMAGE: system-images;android-36;google_apis;x86_64
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -93,8 +95,9 @@ jobs:
           path: apks
       - name: Start the emulator
         run: |
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name ci --package "$SYSTEM_IMAGE" --device pixel_5
-          config="$HOME/.android/avd/ci.avd/config.ini"
+          config="$ANDROID_AVD_HOME/ci.avd/config.ini"
           for setting in hw.cpu.ncore=4 hw.ramSize=4096M disk.dataPartition.size=6G hw.keyboard=no; do
             sed -i "/^${setting%%=*} *=/d" "$config"
             echo "$setting" >> "$config"
