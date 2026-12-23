@@ -5,6 +5,11 @@ Open **Progreso > Ejercicios**. Each exercise is identified by its stable `exerc
 ## Behavior
 
 - **Registration:** opening the catalog registers every exercise ID referenced by saved programs and recorded sessions, using the name it was referenced with. Nothing else is inferred: no movement, equipment or load basis. A reference under a different name never renames an existing entry; that name is kept as an alias.
+- **Preferred unit:** correcting a set to kg or lb, during the session or in a past one, saves that unit for the exercise. The agent gets it as `context.preferredUnits` ([exchange](JSON_EXCHANGE.md)).
+  - An exercise the catalog does not know yet is registered at that moment, alone, with the data the catalog would give it. The others still wait for the catalog to be opened, because each new entry adds a question of the agent.
+  - Going back to the planned unit is saved too. An omitted set, a new date or other values say nothing about the unit.
+  - Correcting an older session changes nothing for an exercise trained again since then.
+  - Registration never changes a saved preference.
 - **Editing:** visible name, movement (optional family, e.g. "press horizontal"), variant, equipment, usual load basis and machine/setup notes (≤ 1,000 characters). The ID never changes.
 - **Renaming** moves the previous name to **Nombres anteriores**. Renaming back to an earlier name removes it from that list instead of duplicating it.
 - **Variants:** exercises with the same movement but different equipment, variant or setup are distinct IDs and are never merged.

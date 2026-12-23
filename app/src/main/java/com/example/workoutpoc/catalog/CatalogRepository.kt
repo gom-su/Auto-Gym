@@ -3,6 +3,8 @@ package com.example.workoutpoc.catalog
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
+import com.example.workoutpoc.domain.WeightUnit
+import com.example.workoutpoc.planning.LoadUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -48,21 +50,43 @@ class CatalogRepository(private val store: DataStore<ExerciseCatalog>) {
     suspend fun sync(references: List<ExerciseReference>): Int = mutex.withLock {
         var added = 0
         val saved = store.updateData { current ->
-            val byId = current.exercises.associateBy { it.id }.toMutableMap()
-            val order = current.exercises.map { it.id }.toMutableList()
-            references.forEach { ref ->
-                val name = ref.name.trim().take(200)
-                if (name.isEmpty() || !ref.id.matches(Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}"))) return@forEach
-                val existing = byId[ref.id]
-                if (existing == null) { byId[ref.id] = CatalogExercise(ref.id, name); order += ref.id; added++ }
-                else if (name != existing.name && name !in existing.aliases && existing.aliases.size < 50)
-                    byId[ref.id] = existing.copy(aliases = existing.aliases + name)
-            }
-            val next = current.copy(exercises = order.map { byId.getValue(it) })
+            val next = current.registering(references)
+            added = next.exercises.size - current.exercises.size
             if (next == current) current else next.also(CatalogCodec::validate)
         }
         mutableCatalog.value = saved
         added
+    }
+
+    /**
+     * Remembers the unit the user recorded an exercise in (contract §2). Only kg and lb are kept, and nothing else in its
+     * entry changes. An exercise that is not catalogued yet is registered in the same write from its own [references], as
+     * [sync] would do it, so its preference is never lost. The others wait for [sync]: each new entry opens a question for the user.
+     */
+    suspend fun rememberPreferredUnit(exerciseId: String, unit: WeightUnit, references: List<ExerciseReference>) {
+        val preferred = when (unit) { WeightUnit.KG -> LoadUnit.KG; WeightUnit.LB -> LoadUnit.LB; else -> return }
+        mutex.withLock {
+            mutableCatalog.value = store.updateData { current ->
+                val known = if (current.exercises.any { it.id == exerciseId }) current
+                    else current.registering(references.filter { it.id == exerciseId })
+                val next = known.copy(exercises = known.exercises.map { if (it.id == exerciseId) it.copy(preferredUnit = preferred) else it })
+                if (next == current) current else next.also(CatalogCodec::validate)
+            }
+        }
+    }
+
+    private fun ExerciseCatalog.registering(references: List<ExerciseReference>): ExerciseCatalog {
+        val byId = exercises.associateBy { it.id }.toMutableMap()
+        val order = exercises.map { it.id }.toMutableList()
+        references.forEach { ref ->
+            val name = ref.name.trim().take(200)
+            if (name.isEmpty() || !ref.id.matches(Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}"))) return@forEach
+            val existing = byId[ref.id]
+            if (existing == null) { byId[ref.id] = CatalogExercise(ref.id, name); order += ref.id }
+            else if (name != existing.name && name !in existing.aliases && existing.aliases.size < 50)
+                byId[ref.id] = existing.copy(aliases = existing.aliases + name)
+        }
+        return copy(exercises = order.map { byId.getValue(it) })
     }
 
     /**
@@ -85,20 +109,4 @@ class CatalogRepository(private val store: DataStore<ExerciseCatalog>) {
         }
         mutableCatalog.value = saved
     }
-}
-
-/**
- * Remembers the unit the user recorded an exercise in (contract §2). Only kg and lb are kept; an exercise that is not
- * in the catalog keeps no preference, and nothing else in its entry changes.
- */
-suspend fun CatalogRepository.rememberPreferredUnit(exerciseId: String, unit: com.example.workoutpoc.domain.WeightUnit) {
-    val preferred = when (unit) {
-        com.example.workoutpoc.domain.WeightUnit.KG -> com.example.workoutpoc.planning.LoadUnit.KG
-        com.example.workoutpoc.domain.WeightUnit.LB -> com.example.workoutpoc.planning.LoadUnit.LB
-        else -> return
-    }
-    restore()
-    val existing = catalog.value.exercises.find { it.id == exerciseId } ?: return
-    if (existing.preferredUnit == preferred) return
-    update(existing.copy(preferredUnit = preferred))
 }

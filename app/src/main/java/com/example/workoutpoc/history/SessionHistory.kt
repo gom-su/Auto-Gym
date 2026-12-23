@@ -11,7 +11,9 @@ data class HistorySet(val exercise: String, val number: Int, val unit: WeightUni
                       val warmup: Boolean, val extra: Boolean, val notes: String?, val edited: Boolean,
                       val revisions: List<SetRevision> = emptyList(), val prescribedUnit: WeightUnit = unit,
                       /** Limits of the planned set, for correcting the record: load step and accepted maximums. */
-                      val weightStepTenths: Int = 25, val maxWeightTenths: Int = 3000, val maxReps: Int = 30)
+                      val weightStepTenths: Int = 25, val maxWeightTenths: Int = 3000, val maxReps: Int = 30) {
+    fun maxTenthsIn(unit: WeightUnit): Int = maxTenthsIn(unit, prescribedUnit, maxWeightTenths)
+}
 
 /**
  * Summary of one recorded session. Status uses the adherence categories: completed only when every prescribed set was
@@ -44,7 +46,7 @@ fun summarize(s: WorkoutState, nowWallMillis: Long, nowElapsed: Long = 0, boot: 
     val plan = s.activePlan()
     val sets = s.records.map { r ->
         val p = plan[r.index]
-        HistorySet(p.exercise, p.number, r.recordedUnit ?: p.unit, r.values, r.status,
+        HistorySet(p.exercise, p.number, r.realUnit(p.unit), r.values, r.status,
             p.setType != SetType.WORK, p.extra, r.notes, r.editedAtMillis != null, r.revisions, p.unit,
             p.weightStepTenths, p.maxWeightTenths, p.maxReps)
     }

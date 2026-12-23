@@ -11,6 +11,21 @@ val Phase.inProgress: Boolean get() = this == Phase.ActiveSet || this == Phase.R
 @Serializable
 enum class WeightUnit { KG, LB, MACHINE_SETTING, BODYWEIGHT }
 
+/** Load step of each unit in tenths: 2.5 kg, 5 lb, one machine position. */
+val WeightUnit.stepTenths: Int
+    get() = when (this) { WeightUnit.KG, WeightUnit.BODYWEIGHT -> 25; WeightUnit.LB -> 50; WeightUnit.MACHINE_SETTING -> 10 }
+
+/** Highest load accepted in each unit, in tenths of it, unless the prescription itself is higher. */
+val WeightUnit.maxTenths: Int
+    get() = when (this) { WeightUnit.KG -> 5000; WeightUnit.LB -> 10000; WeightUnit.MACHINE_SETTING, WeightUnit.BODYWEIGHT -> 2000 }
+
+/**
+ * Highest load accepted in [unit] for a set planned in [planned] with the limit [plannedMax]. That limit is a number in the
+ * planned unit, so a set corrected to another unit also gets the limit of its own unit: 600 lb is a valid load for a set planned in kg.
+ */
+fun maxTenthsIn(unit: WeightUnit, planned: WeightUnit, plannedMax: Int): Int =
+    if (unit == planned) plannedMax else maxOf(plannedMax, unit.maxTenths)
+
 /**
  * One executable set. weightTenths/reps/rir are the prefilled values derived from the prescription;
  * reps = 0 and rir = null mean the prescription did not state them (never invented).
@@ -29,7 +44,9 @@ data class PlannedSet(
     val warmup: Boolean = false,
     /** Set kind. Legacy snapshots read warmup = true as APPROACH. */
     val setType: SetType = if (warmup) SetType.APPROACH else SetType.WORK
-)
+) {
+    fun maxTenthsIn(unit: WeightUnit): Int = maxTenthsIn(unit, this.unit, maxWeightTenths)
+}
 
 /** Kind of a strength set (contract §3). WARMUP and APPROACH never feed RIR or load preselection of work sets. */
 @Serializable
@@ -52,13 +69,20 @@ data class SetRecord(val index: Int, val exercise: String, val number: Int,
                      val values: SetValues, val completedAtMillis: Long, val prescriptionId: String? = null,
                      val status: SetStatus = SetStatus.COMPLETED, val notes: String? = null, val editedAtMillis: Long? = null,
                      val revisions: List<SetRevision> = emptyList(),
-                     /** Unit the values were recorded in; null means the prescribed unit (contract §2). */
+                     /** Unit the values were recorded in; null means the prescribed unit (contract §2). Read it with [realUnit]. */
                      val recordedUnit: WeightUnit? = null)
 
 /** A recorded version that an edit replaced, with the time it was replaced. */
 @Serializable
 data class SetRevision(val status: SetStatus, val values: SetValues, val notes: String?, val replacedAtMillis: Long,
                        val recordedUnit: WeightUnit? = null)
+
+/**
+ * The unit a recorded load is really in: the corrected one, or the [planned] unit of its step when it was never corrected
+ * (contract §2). Whoever reads a recorded load takes its unit from here; the plan's unit belongs to the prescribed load only.
+ */
+fun SetRecord.realUnit(planned: WeightUnit): WeightUnit = recordedUnit ?: planned
+fun SetRevision.realUnit(planned: WeightUnit): WeightUnit = recordedUnit ?: planned
 
 const val MAX_SET_REVISIONS = 50
 

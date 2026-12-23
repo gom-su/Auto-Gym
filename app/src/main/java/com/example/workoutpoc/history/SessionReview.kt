@@ -47,7 +47,7 @@ fun WorkoutState.review(): SessionReview {
                 val performed = record?.takeIf { it.status == SetStatus.COMPLETED }
                 ReviewSet(step.number, step.setType, step.extra, record?.status,
                     loadLabel(step.weightTenths, step.unit).takeIf { step.loadPrescribed && !step.extra },
-                    performed?.let { loadLabel(it.values.weightTenths, it.recordedUnit ?: step.unit) },
+                    performed?.let { loadLabel(it.values.weightTenths, it.realUnit(step.unit)) },
                     // Warm-ups and approaches show no RIR, target or recorded (requirement 13).
                     step.rir.takeIf { step.setType == SetType.WORK && !step.extra },
                     performed?.values?.rir?.takeIf { step.setType == SetType.WORK },

@@ -410,7 +410,7 @@ private fun previousWorkSets(sessions: List<WorkoutState>, source: SessionSource
         for ((index, step) in firstWorkSets) {
             val exerciseId = step.exerciseId ?: continue
             val record = session.records.getOrNull(index)?.takeIf { it.status == SetStatus.COMPLETED } ?: continue
-            putIfAbsent(exerciseId, PreviousWorkSet(record.values.weightTenths, record.recordedUnit ?: step.unit,
+            putIfAbsent(exerciseId, PreviousWorkSet(record.values.weightTenths, record.realUnit(step.unit),
                 step.basis, record.values.reps, record.values.rir))
         }
     }

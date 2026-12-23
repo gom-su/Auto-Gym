@@ -4,7 +4,7 @@ In an exercise's catalog detail, **Comparación por semana y fase** summarizes e
 - program · block · week;
 - top load, completed work sets, reps and volume.
 
-It is grouped by unit and load basis (never mixed, see [exposures](EXPOSURE_COMPARISON.md)).
+It is grouped by recorded unit and load basis (never mixed, see [exposures](EXPOSURE_COMPARISON.md)).
 
 ## Phases and filters
 

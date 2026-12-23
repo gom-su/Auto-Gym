@@ -116,15 +116,15 @@ class WorkoutReducer(private val defaultPlan: List<PlannedSet>) {
         val record = s.records.getOrNull(index) ?: throw WorkoutEditException("La serie no está registrada.")
         val p = s.plan[index]
         val cleanNotes = notes?.trim()?.takeIf { it.isNotEmpty() }
-        if (values.weightTenths !in 0..p.maxWeightTenths) throw WorkoutEditException("Carga fuera de rango.")
+        // A unit other than the prescribed one is kept as the record's unit; null means the prescribed unit (contract §2).
+        val unitRecorded = recordedUnit?.takeIf { it != p.unit }
+        if (values.weightTenths !in 0..p.maxTenthsIn(unitRecorded ?: p.unit)) throw WorkoutEditException("Carga fuera de rango.")
         if (values.reps !in (if (status == SetStatus.COMPLETED) 1 else 0)..p.maxReps)
             throw WorkoutEditException(if (status == SetStatus.COMPLETED) "Una serie completada necesita entre 1 y ${p.maxReps} repeticiones." else "Repeticiones fuera de rango.")
         if (values.rir != null && values.rir !in 0..4) throw WorkoutEditException("RIR fuera de rango.")
         if (status == SetStatus.COMPLETED && p.setType == SetType.WORK && values.rir == null)
             throw WorkoutEditException("Selecciona el RIR")
         if (cleanNotes != null && cleanNotes.length > MAX_NOTE_LENGTH) throw WorkoutEditException("La nota supera $MAX_NOTE_LENGTH caracteres.")
-        // A unit other than the prescribed one is kept as the record's unit; null means the prescribed unit (contract §2).
-        val unitRecorded = recordedUnit?.takeIf { it != p.unit }
         val updated = record.copy(status = status, values = values, notes = cleanNotes, recordedUnit = unitRecorded)
         if (updated == record) return s
         if (record.revisions.size >= MAX_SET_REVISIONS) throw WorkoutEditException("La serie alcanzó el máximo de $MAX_SET_REVISIONS ediciones.")
@@ -186,14 +186,19 @@ class WorkoutReducer(private val defaultPlan: List<PlannedSet>) {
         return advance(s.copy(records = s.records + record), plan, now)
     }
 
-    /** Inserts an unprescribed set of the last exercise as the next position, prefilled from its last real values. */
+    /**
+     * Inserts an unprescribed set of the last exercise as the next position, prefilled from its last real values. It has no
+     * prescription to keep, so it takes the unit those values were really in.
+     */
     private fun addSet(s: WorkoutState, plan: List<PlannedSet>): WorkoutState {
         val last = s.records.lastOrNull()
         val template = plan[last?.index ?: s.index]
         val count = plan.count { it.exercise == template.exercise && it.exerciseId == template.exerciseId }
         val prefill = last?.values ?: SetValues(template.weightTenths, template.reps, template.rir)
+        val unit = last?.realUnit(template.unit) ?: template.unit
         val extra = template.copy(number = count + 1, prescriptionId = null, extra = true, warmup = false, loadPrescribed = false, setType = SetType.WORK,
-            weightTenths = prefill.weightTenths, reps = prefill.reps, rir = prefill.rir)
+            weightTenths = prefill.weightTenths, reps = prefill.reps, rir = prefill.rir, unit = unit,
+            weightStepTenths = if (unit == template.unit) template.weightStepTenths else unit.stepTenths, maxWeightTenths = template.maxTenthsIn(unit))
         val position = s.records.size
         val newPlan = plan.take(position) + extra + plan.drop(position)
         return when (s.phase) {
@@ -302,7 +307,12 @@ class WorkoutReducer(private val defaultPlan: List<PlannedSet>) {
 
     private fun undo(s: WorkoutState): WorkoutState {
         val last: SetRecord = s.records.lastOrNull() ?: return s
-        return s.copy(phase = Phase.ActiveSet, index = last.index, values = last.values,
+        val step = planOf(s)[last.index]
+        // The set on screen is in the planned unit. One corrected to another unit goes back to what it was before that
+        // correction, because its number alone would be read in the wrong unit.
+        val values = if (last.realUnit(step.unit) == step.unit) last.values
+            else last.revisions.lastOrNull { it.realUnit(step.unit) == step.unit }?.values ?: s.prefillSet(step)
+        return s.copy(phase = Phase.ActiveSet, index = last.index, values = values,
             records = s.records.dropLast(1), rest = null, endedEarly = false, endedAtMillis = null,
             restSegments = s.restSegments.dropLastWhile { it.afterStepId == stepId(last.prescriptionId, last.index) })
     }
