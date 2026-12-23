@@ -71,10 +71,11 @@ class PlanViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun load() {
-        app.outlines.restore(); app.exchanges.restore(); app.programs.restore(); app.repository.restore()
+        app.outlines.restore(); app.exchanges.restore(); app.programs.restore(); app.repository.restore(); app.weekAnnotations.restore()
         val store = app.outlines.outlines.value
         val programs = app.programs.library.value.programs
-        val sessions = (app.repository.archived.value.sessions + app.repository.state.value).distinctBy { it.sessionId }.mapNotNull { it.toSessionResult() }
+        val states = (app.repository.archived.value.sessions + app.repository.state.value).distinctBy { it.sessionId }
+        val sessions = states.mapNotNull { it.toSessionResult() }
         val imported = app.exchanges.archive.value.packages.filter { it.type == ExchangeType.PlanOutline }
         // Active plans first, even when they were activated from an export that is no longer archived.
         val entries = (store.active.map { a -> imported.find { it.outline == a }?.importId to a } +
@@ -87,7 +88,10 @@ class PlanViewModel(application: Application) : AndroidViewModel(application) {
                 OutlineEntry(importId ?: "activo-${o.id}", o, status, PlanOutlines.conflicts(o, programs.find { it.id == o.programId }))
             }
         mutableUi.value = mutableUi.value.copy(ready = true, entries = entries,
-            briefs = store.active.associate { o -> o.id to PlanOutlines.brief(o, programs.find { it.id == o.programId }, sessions) })
+            briefs = store.active.associate { o ->
+                val program = programs.find { it.id == o.programId }
+                o.id to PlanOutlines.brief(o, program, sessions, settledWeeks(program, states, app.weekAnnotations.annotations.value))
+            })
     }
 
     fun select(importId: String?) { if (!ui.value.busy) mutableUi.value = mutableUi.value.copy(selected = importId, message = null) }

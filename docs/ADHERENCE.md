@@ -15,6 +15,14 @@ Every planned day of every saved week gets exactly one status. The categories ar
 
 Recorded work always takes precedence over a declaration: a day with completed sets stays completed or partial even if it was marked. The mark can only be set or removed while the day has no session. It is stored locally in `week-annotations-v1.json`, by program, week and day ID. Deleting a session never writes this file: without its sessions, a marked day shows **No realizado** again and an unmarked one **Sin registro** ([deleting a session](SESSION_DELETION.md)).
 
+The mark can also be set from **Hoy**, for the day shown (**Marcar Día B como no realizado**) or for the whole week:
+
+## Closing a week
+
+**Cerrar semana** on Hoy marks every day of the current week that has no record as not performed, in one write, after a confirmation that names them. It creates no session, and days with records keep them, whole or partial. Hoy then moves to the next saved week, to **Generar siguiente semana**, or to the new cycle after the plan's last week. **Deshacer** on Hoy removes exactly the marks that were just set; later, each one can be removed here.
+
+A week is **settled** when every day has a record or a mark and no session is running (`WeekAdherence.settled`). Hoy and the [next-week brief](PLAN_OUTLINE.md#week-numbering-and-the-next-week-brief) use this same rule, so Hoy never offers a week that the agent refuses to plan, even when the closed week has no records at all. While a session is in progress nothing can be closed or marked.
+
 Each day also shows its **prescribed sets** split three ways:
 - completed;
 - explicitly omitted;

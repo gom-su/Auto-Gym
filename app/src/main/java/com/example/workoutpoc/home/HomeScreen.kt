@@ -31,15 +31,24 @@ import com.example.workoutpoc.ui.theme.Spacing
 /** Where Hoy's rows lead; MainActivity maps each to a tab or screen. */
 enum class HomeLink { Plan, Proposals, Questions, Exchange, Body, Generate }
 
+/** What Hoy can write: declarations about a planned day that is not trained here. */
+class HomeActions(
+    val closeWeek: (CurrentWeek) -> Unit,
+    val setNotPerformed: (CurrentWeek, SessionPlan, Boolean) -> Unit,
+    val recordCardio: (PendingCardio, seconds: Int, atMillis: Long) -> Unit,
+    val undo: () -> Unit
+)
+
 /**
  * The Hoy tab: what to do now. A loaded or running session comes first. Otherwise the next day of the current week,
- * in order, with one button to train it; the week strip picks another day. Below: what is waiting for you
+ * in order, with one button to train it; the week strip picks another day. What was not trained here is settled with
+ * quiet actions: cardio done without the timer, a day not performed, the whole week closed. Below: what is waiting for you
  * (Pendiente) and this week's progress. The demo is never offered here (it lives in Ajustes).
  */
 @Composable
 fun HomeScreen(
     state: WorkoutState, ready: Boolean, error: String?, home: HomeUiState, onRetry: () -> Unit,
-    onSession: () -> Unit, onTrain: (programId: String, weekId: String, dayId: String) -> Unit, onLink: (HomeLink) -> Unit
+    onSession: () -> Unit, onTrain: (programId: String, weekId: String, dayId: String) -> Unit, actions: HomeActions, onLink: (HomeLink) -> Unit
 ) {
     val source = state.source
     // Only a running session takes over the card. A finished or prepared one is a row: the next day still comes first.
@@ -47,7 +56,14 @@ fun HomeScreen(
     val week = home.summary?.week
     var chosen by rememberSaveable(week?.week?.id) { mutableStateOf<String?>(null) }
     val shown: SessionPlan? = week?.days?.find { it.day.id == chosen }?.day ?: week?.next
-    AppScreen("Hoy", "", {}, busy = !ready || !home.ready) {
+    val shownDay: DayAdherence? = week?.days?.find { it.day.id == shown?.id }
+    val enabled = ready && !home.busy
+    var closing by rememberSaveable(week?.week?.id) { mutableStateOf(false) }
+    // The day whose cardio is being recorded: of this week, or the pending one of the week just finished.
+    var cardioOf by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingCardio = home.summary?.pendingCardio
+    AppScreen("Hoy", "", {}, busy = !ready || !home.ready || home.busy, message = home.message.takeIf { !loaded },
+        messageAction = if (home.canUndo) "Deshacer" to actions.undo else null) {
         error?.let { item { Banner(it, tone = Tone.Error, action = { TextButton(onClick = onRetry) { Text("Reintentar") } }) } }
         if (home.failed) item { Banner("No se pudo leer el resumen de hoy. Tus datos se conservan.", tone = Tone.Error) }
         home.summary?.cycleNotice?.let { notice -> item {
@@ -71,7 +87,9 @@ fun HomeScreen(
                     Text((if (shown == week.next) "Siguiente: " else "") + shown.name, style = MaterialTheme.typography.titleLarge)
                     SupportingText("${week.program.name} · ${week.week.name}")
                     SupportingText(shown.trainingDescription())
-                    PrimaryAction("Entrenar ${shown.name}", { onTrain(week.program.id, week.week.id, shown.id) }, enabled = ready, icon = AppIcons.Play, tall = true)
+                    PrimaryAction("Entrenar ${shown.name}", { onTrain(week.program.id, week.week.id, shown.id) }, enabled = enabled, icon = AppIcons.Play, tall = true)
+                    if (shownDay?.cardioRecordable == true)
+                        QuietAction("Registrar cardio sin cronómetro", { cardioOf = shown.id }, enabled = enabled, icon = AppIcons.Check, fill = true)
                 }
             }
         } else if (!loaded && home.ready) item {
@@ -86,11 +104,11 @@ fun HomeScreen(
                     Text("Semana $toPlan sin planificar", style = MaterialTheme.typography.titleLarge)
                     // In-app generation follows the active plan; a program without one still goes through an external agent.
                     if (home.summary.outline != null) {
-                        SupportingText("Todas las semanas guardadas tienen registros. Genera la semana $toPlan aquí, o prepara el contexto para un agente externo.")
+                        SupportingText("No quedan días pendientes en las semanas guardadas. Genera la semana $toPlan aquí, o prepara el contexto para un agente externo.")
                         PrimaryAction("Generar siguiente semana", { onLink(HomeLink.Generate) }, icon = AppIcons.Agent)
                         QuietAction("Preparar contexto para un agente externo", { onLink(HomeLink.Exchange) }, icon = AppIcons.Swap, fill = true)
                     } else {
-                        SupportingText("Todas las semanas guardadas tienen registros. Prepara el contexto y pide la semana $toPlan al agente.")
+                        SupportingText("No quedan días pendientes en las semanas guardadas. Prepara el contexto y pide la semana $toPlan al agente.")
                         PrimaryAction("Preparar contexto para el agente", { onLink(HomeLink.Exchange) }, icon = AppIcons.Agent)
                     }
                 } else {
@@ -101,6 +119,19 @@ fun HomeScreen(
             }
         }
         if (week != null) item { WeekStrip(week.days, shown?.id, week.next?.id, enabled = !loaded) { chosen = it } }
+        if (week != null && !loaded && shown != null && shownDay != null) item {
+            // The last waiting day has no mark of its own: closing the week is the same, and it says what follows.
+            val marked = shownDay.status == DayStatus.NOT_PERFORMED && shownDay.sessions == 0
+            val markable = shownDay.waiting && week.waiting.size > 1
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = if (marked || markable) Arrangement.SpaceBetween else Arrangement.End) {
+                if (marked)
+                    QuietAction("Quitar «no realizado» de ${shown.name}", { actions.setNotPerformed(week, shown, false) }, enabled = enabled)
+                else if (markable)
+                    QuietAction("Marcar ${shown.name} como no realizado", { chosen = null; actions.setNotPerformed(week, shown, true) }, enabled = enabled)
+                QuietAction("Cerrar semana", { closing = true }, enabled = enabled)
+            }
+        }
+        val missing = pendingCardio?.takeIf { !loaded && it.day.day.id != shown?.id }
         val pending = buildList {
             if (home.summary?.cycleComplete == true)
                 add(Triple("Generar nuevo plan de 12 semanas", AppIcons.Agent, HomeLink.Generate))
@@ -113,8 +144,10 @@ fun HomeScreen(
             if (home.ready && (days == null || days >= MEASUREMENT_REMINDER_DAYS))
                 add(Triple(if (days == null) "Registra tu primera medición corporal" else "Toca medir: última medición hace $days días", AppIcons.Scale, HomeLink.Body))
         }
-        if (pending.isNotEmpty()) {
+        if (pending.isNotEmpty() || missing != null) {
             item { SectionHeader("Pendiente") }
+            missing?.let { m -> item { NavRow("Falta el cardio de ${m.day.day.name}", { cardioOf = m.day.day.id }, icon = AppIcons.Timer,
+                supporting = "${m.week.name} · regístralo sin cronómetro") } }
             pending.forEach { (text, icon, link) -> item { NavRow(text, { onLink(link) }, icon = icon) } }
         }
         home.progress?.let { p ->
@@ -124,6 +157,18 @@ fun HomeScreen(
                     (p.sessionsGoal?.let { "${p.sessions} / $it" } ?: "${p.sessions}") to "sesiones",
                     (p.cardioGoal?.let { "${p.cardioMinutes} / $it" } ?: "${p.cardioMinutes}") to "min de cardio"))
             }
+        }
+    }
+    if (loaded) return
+    if (closing && week != null && week.waiting.isNotEmpty()) CloseWeekDialog(week, canGenerate = home.summary.outline != null,
+        onDismiss = { closing = false }) { closing = false; actions.closeWeek(week) }
+    val target = cardioOf?.let { id ->
+        week?.days?.find { it.day.id == id }?.let { PendingCardio(week.program, week.week, it) } ?: pendingCardio?.takeIf { it.day.day.id == id }
+    }?.takeIf { it.day.cardioRecordable }
+    val prescription = target?.day?.day?.cardio
+    if (target != null && prescription != null) key(target.day.day.id) {
+        CardioDialog(target.day, prescription, onDismiss = { cardioOf = null }) { seconds, atMillis ->
+            cardioOf = null; chosen = null; actions.recordCardio(target, seconds, atMillis)
         }
     }
 }

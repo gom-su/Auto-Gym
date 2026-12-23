@@ -80,7 +80,9 @@ data class CardioEntry(
     val plannedCardioId: String? = null,
     val partial: Boolean = false,
     /** Set when the entry was corrected after the session (requirement 9); the corrected values replace the recorded ones. */
-    val editedAtMillis: Long? = null
+    val editedAtMillis: Long? = null,
+    /** The duration was entered by hand, not measured: no span of the session's timeline stands behind it. */
+    val withoutTimer: Boolean = false
 )
 
 /** Executable cardio step of a planned session, run by duration (contract §6). */

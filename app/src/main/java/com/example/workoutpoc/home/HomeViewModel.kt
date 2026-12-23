@@ -3,9 +3,14 @@ package com.example.workoutpoc.home
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.domain.WorkoutEditException
+import com.example.workoutpoc.domain.inProgress
 import com.example.workoutpoc.exchange.ExchangeType
+import com.example.workoutpoc.planning.DayRef
 import com.example.workoutpoc.planning.GoalProgress
+import com.example.workoutpoc.planning.findDay
 import com.example.workoutpoc.planning.goalProgress
+import com.example.workoutpoc.planning.toPlannedCardio
 import com.example.workoutpoc.questions.PlanningQuestions
 import com.example.workoutpoc.workoutApp
 import kotlinx.coroutines.CancellationException
@@ -25,37 +30,107 @@ data class HomeUiState(
     val progress: GoalProgress? = null,
     /** Whole days since the latest body measurement; null when there is none. */
     val daysSinceMeasurement: Int? = null,
-    val failed: Boolean = false
+    val failed: Boolean = false,
+    /** An action of Hoy is being written. */
+    val busy: Boolean = false,
+    /** Result of the last action; [canUndo] while it can still be taken back. */
+    val message: String? = null,
+    val canUndo: Boolean = false
 )
 
-/** Reads, never writes: everything on Hoy is derived from the other stores. */
+/**
+ * Everything on Hoy is derived from the other stores. It writes only what the user declares about a planned day without
+ * training it here: not performed, or cardio done without the timer.
+ */
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application.workoutApp
     private val mutableUi = MutableStateFlow(HomeUiState())
     val ui = mutableUi.asStateFlow()
     private var job: Job? = null
+    /** Takes back the last action; it reports whether it still could. */
+    private var undo: (suspend () -> Boolean)? = null
     init { refresh() }
 
     /** A newer request replaces one still loading, so Hoy always ends on the latest data. */
     fun refresh() {
         job?.cancel()
-        job = viewModelScope.launch {
+        job = viewModelScope.launch { load() }
+    }
+
+    /** Declares every waiting day of [week] not performed. Recorded days, whole or partial, are not touched. */
+    fun closeWeek(week: CurrentWeek) = act {
+        val days = week.waiting.map { DayRef(week.program.id, week.week.id, it.day.id) }
+        app.weekAnnotations.setNotPerformed(days, true)
+        done("${week.week.name} cerrada.") { app.weekAnnotations.setNotPerformed(days, false); true }
+    }
+
+    fun setNotPerformed(day: DayRef, name: String, value: Boolean) = act {
+        app.weekAnnotations.setNotPerformed(day, value)
+        if (value) done("$name marcado como no realizado.") { app.weekAnnotations.setNotPerformed(day, false); true }
+        else done("$name vuelve a estar pendiente.")
+    }
+
+    /** Records the planned cardio of a day as done without the timer; [atMillis] dates it when it gets its own session. */
+    fun recordCardio(pending: PendingCardio, seconds: Int, atMillis: Long) = act {
+        val selection = pending.program.findDay(pending.week.id, pending.day.day.id)
+        val step = selection?.day?.toPlannedCardio()
+        val receipt = if (step == null) null
+            else app.repository.recordCardio(selection.source, step, cardioOnly = selection.day.exercises.isEmpty(), seconds, atMillis)
+        if (receipt == null) done("No se guardó nada: el cardio de ese día ya estaba registrado o su sesión cambió.")
+        else done("Cardio de ${selection!!.day.name} guardado.") { app.repository.undoCardio(receipt) }
+    }
+
+    /** The last result is old news once the user moves on from Hoy, and so is taking it back. */
+    fun clearMessage() {
+        if (ui.value.busy) return
+        undo = null
+        mutableUi.value = mutableUi.value.copy(message = null, canUndo = false)
+    }
+
+    fun undoLast() {
+        val action = undo ?: return
+        act { done(if (action()) "Cambio deshecho." else "No se pudo deshacer: esa sesión cambió después.") }
+    }
+
+    private fun done(message: String, undo: (suspend () -> Boolean)? = null) {
+        this.undo = undo
+        mutableUi.value = mutableUi.value.copy(message = message, canUndo = undo != null)
+    }
+
+    /** Writes first, then reloads in the same operation, so Hoy never shows a state from before the write. */
+    private fun act(block: suspend () -> Unit) {
+        if (ui.value.busy) return
+        undo = null
+        mutableUi.value = mutableUi.value.copy(busy = true, message = null, canUndo = false)
+        viewModelScope.launch {
             try {
-                app.programs.restore(); app.outlines.restore(); app.repository.restore(); app.weekAnnotations.restore()
-                app.exchanges.restore(); app.proposals.restore(); app.planningAnswers.restore(); app.catalog.restore(); app.measurements.restore()
-                val sessions = (app.repository.archived.value.sessions + app.repository.state.value).distinctBy { it.sessionId }
-                val annotations = app.weekAnnotations.annotations.value
-                val decided = app.proposals.state.value.decisions.map { it.importId }.toSet()
-                val pending = app.exchanges.archive.value.packages.count { it.type == ExchangeType.WeekProposal && it.importId !in decided }
-                val questions = PlanningQuestions.open(PlanningQuestions.questions(app.catalog.catalog.value), app.planningAnswers.answers.value)
-                val now = System.currentTimeMillis()
-                val latest = app.measurements.log.value.measurements.maxOfOrNull { it.measuredAtMillis }
-                mutableUi.value = HomeUiState(true,
-                    HomePlanner.summary(app.programs.library.value.programs, app.outlines.outlines.value.active, sessions, annotations),
-                    pending, questions.size, goalProgress(sessions, annotations.goals, now),
-                    latest?.let { ((now - it) / 86_400_000L).toInt().coerceAtLeast(0) })
+                app.repository.restore()
+                if (app.repository.state.value.phase.inProgress) done("Termina primero la sesión en curso. No se guardó nada.") else block()
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(ready = true, failed = true) }
+            catch (e: WorkoutEditException) { done(e.message ?: "Revisa los datos.") }
+            catch (_: Exception) { done("No se pudo guardar. Tus datos se conservan. Reintenta.") }
+            job?.cancel()
+            load()
+            mutableUi.value = mutableUi.value.copy(busy = false)
         }
+    }
+
+    private suspend fun load() {
+        try {
+            app.programs.restore(); app.outlines.restore(); app.repository.restore(); app.weekAnnotations.restore()
+            app.exchanges.restore(); app.proposals.restore(); app.planningAnswers.restore(); app.catalog.restore(); app.measurements.restore()
+            val sessions = (app.repository.archived.value.sessions + app.repository.state.value).distinctBy { it.sessionId }
+            val annotations = app.weekAnnotations.annotations.value
+            val decided = app.proposals.state.value.decisions.map { it.importId }.toSet()
+            val pending = app.exchanges.archive.value.packages.count { it.type == ExchangeType.WeekProposal && it.importId !in decided }
+            val questions = PlanningQuestions.open(PlanningQuestions.questions(app.catalog.catalog.value), app.planningAnswers.answers.value)
+            val now = System.currentTimeMillis()
+            val latest = app.measurements.log.value.measurements.maxOfOrNull { it.measuredAtMillis }
+            mutableUi.value = mutableUi.value.copy(ready = true, failed = false,
+                summary = HomePlanner.summary(app.programs.library.value.programs, app.outlines.outlines.value.active, sessions, annotations),
+                pendingProposals = pending, openQuestions = questions.size, progress = goalProgress(sessions, annotations.goals, now),
+                daysSinceMeasurement = latest?.let { ((now - it) / 86_400_000L).toInt().coerceAtLeast(0) })
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { mutableUi.value = mutableUi.value.copy(ready = true, failed = true) }
     }
 }
