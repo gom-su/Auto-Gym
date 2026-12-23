@@ -245,13 +245,13 @@ class SessionSurfaceDeviceTest {
     private fun shown(id: String) = device.wait(Until.findObject(By.res(pkg, id)), 5_000)
 
     @Test fun anotherExerciseIsAnnouncedOnceAndStaysUntilItsFirstSetIsDone() {
-        // What the panel's card tells screen readers.
+        // What the panel tells screen readers on its own: only live regions are announced.
         val announced = java.util.Collections.synchronizedList(mutableListOf<String>())
         val automation = instrumentation.uiAutomation
         automation.setOnAccessibilityEventListener { event ->
             if (event.packageName == pkg && event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
                 event.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_CONTENT_DESCRIPTION != 0)
-                event.source?.contentDescription?.toString()?.takeIf { "ejercicio: " in it }?.let { announced += it }
+                event.source?.takeIf { it.liveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE }?.contentDescription?.let { announced += it.toString() }
         }
         try {
             val second = plan.last().copy(number = 2, total = 2, prescriptionId = "pull-2")
