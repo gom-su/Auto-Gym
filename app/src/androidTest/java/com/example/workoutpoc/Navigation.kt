@@ -6,6 +6,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.Assert.fail
+import java.util.regex.Pattern
 
 /** Waits for the app's first screen (Hoy and its bottom bar); dragging before it is drawn would drag the launcher. */
 fun UiDevice.awaitHome() {
@@ -48,6 +49,8 @@ fun UiDevice.openSessionFromHoy() {
  * Ajustes, which is the only way to it.
  */
 fun UiDevice.openDemo() {
+    // The first start after installing is slow, and a Back before the first screen is drawn would leave the app.
+    if (!wait(Until.hasObject(By.pkg("com.example.workoutpoc").text(Pattern.compile("\\S.*"))), 10_000)) fail("The app did not appear")
     if (wait(Until.hasObject(By.textStartsWith("Iniciar demo")), 1_500) || hasObject(By.text("Entrenamiento terminado"))) return
     // From another screen, Back first returns to the tabs.
     repeat(3) { if (!hasObject(By.desc("Ajustes"))) { pressBack(); waitForIdle() } }
