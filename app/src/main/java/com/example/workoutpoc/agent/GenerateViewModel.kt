@@ -241,6 +241,8 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
                 } ?: PlanOutlines.brief(o, program, sessions, progress)
             }, summary.cycleComplete && (regenerating == null || refused != null))
         }
+        // Asked for while this was loading: the refresh that came with it was ignored, so what was read is of another week.
+        if (regenerationWeek != regenerating) return load()
         if (refused != null) {
             regenerationWeek = null
             mutableUi.value = mutableUi.value.copy(regeneratingWeekId = null)

@@ -61,7 +61,7 @@ class HomeWeekDeviceTest {
         device.awaitHome()
     }
 
-    @After fun reset() { runBlocking { clear() }; device.pressHome() }
+    @After fun reset() { runBlocking { clear(); app.outlines.removeProgram(programId) }; device.pressHome() }
 
     @Test fun a_day_and_then_the_whole_week_are_marked_and_undone() {
         assertNotNull(device.scrollToText("Siguiente: Día B"))
@@ -117,6 +117,28 @@ class HomeWeekDeviceTest {
         assertTrue(device.wait(Until.hasObject(By.text("Repetir semana")), 5_000))
         assertFalse("A repeat with records is kept", device.hasObject(By.text("Cancelar la repetición")))
         device.pressBack()
+    }
+
+    /** Nothing is sent: the screen is opened, not the request. */
+    @Test fun a_week_planned_before_the_repeat_is_opened_to_generate_it_again() {
+        val weeks = (1..2).map { OutlineWeek(it, "home-week-block", "Base", "Carga", false, emptyList()) }
+        runBlocking {
+            app.outlines.activate(PlanOutline("home-week-plan", 1, programId, program.name, "Plan ficticio", emptyList(), emptyList(),
+                listOf(DayTemplate("a", "Día A", exercises = listOf(TemplateExercise("press-ficticio", "Press ficticio")))),
+                listOf(OutlineBlock("home-week-block", "Bloque ficticio")), weeks), program)
+            app.repetition.repeat(programId, "home-week-1")
+            val repo = app.repository
+            repo.loadDay(program.findDay("home-week-1", "hw-a", 2)!!)
+            for (event in listOf(WorkoutEvent.StartWorkout, WorkoutEvent.CompleteSet, WorkoutEvent.ResetDemo)) repo.dispatch(repo.state.value.command(event))
+            app.weekAnnotations.setNotPerformed(listOf("hw-b", "hw-d").map { DayRef(programId, "home-week-1", it, 2) }, true)
+        }
+        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        device.awaitHome()
+        device.clickText("Regenerar Semana 2 con lo que repetiste")
+        assertNotNull(device.scrollToText("Regeneración de la semana 2 (Semana 2). Referencia: semana 1 (Semana 1), repetida: 2 intentos."))
+        assertNotNull(device.scrollToText("Regenerar la semana aprobada"))
+        device.clickText("Cancelar regeneración")
+        assertNotNull(device.scrollToText("La semana 2 ya está en el programa (Semana 2)."))
     }
 
     @Test fun cardio_is_recorded_without_the_timer_and_undone() {
