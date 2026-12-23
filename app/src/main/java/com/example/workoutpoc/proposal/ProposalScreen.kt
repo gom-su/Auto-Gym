@@ -120,6 +120,7 @@ private fun DecisionRow(d: ProposalDecision, pkg: ExchangePackage?, saved: Saved
                         Text(if (c.exerciseId == null) "Cardio, ${c.name}" else c.name, style = MaterialTheme.typography.titleMedium)
                         c.replaces?.let { Text("En lugar de $it", style = MaterialTheme.typography.bodyMedium) }
                         ValueChanges(c.values)
+                        c.unitNote?.let { SupportingText(it) }
                         c.reason?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }

@@ -198,6 +198,7 @@ private fun ExerciseReviewRow(ex: ReviewedExercise, compared: Boolean, modifier:
                     else -> Unit
                 }
                 change?.let { ValueChanges(it.values) }
+                change?.unitNote?.let { SupportingText(it) }
                 ex.sets.forEach { SetGroupLine(it) }
                 if (removed) change.before.forEach { SupportingText(unbroken("Antes: $it")) }
                 val reason = ex.reason
@@ -207,7 +208,7 @@ private fun ExerciseReviewRow(ex: ReviewedExercise, compared: Boolean, modifier:
                         maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
                     ex.reasonOnDay != null -> SupportingText("Mismo motivo que en ${ex.reasonOnDay}.")
                     // The rule about missing reasons says it already when it is on.
-                    change != null && ex.notices.none { it.code == "UNEXPLAINED_CHANGE" } -> SupportingText("Sin motivo del agente.")
+                    change != null && !change.onlyUnit && ex.notices.none { it.code == "UNEXPLAINED_CHANGE" } -> SupportingText("Sin motivo del agente.")
                 }
             }
         }

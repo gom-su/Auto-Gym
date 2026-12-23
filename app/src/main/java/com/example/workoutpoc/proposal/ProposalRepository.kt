@@ -6,6 +6,7 @@ import androidx.datastore.core.Serializer
 import com.example.workoutpoc.exchange.ExchangeRepository
 import com.example.workoutpoc.exchange.ExchangeType
 import com.example.workoutpoc.exchange.toSessionResult
+import com.example.workoutpoc.planning.LoadUnit
 import com.example.workoutpoc.planning.ProgramRepository
 import com.example.workoutpoc.planning.ProgramValidationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,7 +83,9 @@ class ProposalRepository(
     private val weekRecords: suspend (programId: String, weekId: String) -> Int = { _, _ -> 0 },
     private val deleteWeekRecords: suspend (programId: String, weekId: String) -> Int = { _, _ -> 0 },
     /** Times that week was started, 1 unless it was repeated: the replacement deletes the records of all of them. */
-    private val weekAttempts: suspend (programId: String, weekId: String) -> Int = { _, _ -> 1 }
+    private val weekAttempts: suspend (programId: String, weekId: String) -> Int = { _, _ -> 1 },
+    /** Unit the catalog keeps for each exercise since its user corrected a set (contract §2). */
+    private val preferredUnits: suspend () -> Map<String, LoadUnit> = { emptyMap() }
 ) {
     private val mutex = Mutex()
     private val mutableState = MutableStateFlow(ProposalState())
@@ -123,7 +126,7 @@ class ProposalRepository(
                 "Cambio sin motivo del agente.", it.exercise, it.exerciseId)
         }
         return base.copy(issues = base.issues + unexplained, explanations = explanations,
-            changes = WeekChanges.compare(proposal, base.base, explanations))
+            changes = WeekChanges.compare(proposal, base.base, explanations, preferredUnits()))
     }
 
     /**
@@ -139,7 +142,7 @@ class ProposalRepository(
                                    replacing: Boolean = false, replacedRecords: Int = 0, replacedAttempts: Int = 1) =
         ProposalRules.evaluate(proposal, programs.library.value, knownExerciseIds(), mutableState.value.rules,
             outlines().find { it.programId == proposal.programId }, states.distinctBy { it.sessionId }.mapNotNull { it.toSessionResult() },
-            replacing, replacedRecords, replacedAttempts)
+            replacing, replacedRecords, replacedAttempts, preferredUnits())
 
     fun decisionFor(importId: String): ProposalDecision? = mutableState.value.decisions.find { it.importId == importId }
 

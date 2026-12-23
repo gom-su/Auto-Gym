@@ -8,6 +8,7 @@ import androidx.test.uiautomator.*
 import com.example.workoutpoc.data.WorkoutSerializer
 import com.example.workoutpoc.domain.*
 import com.example.workoutpoc.exchange.ExchangeType
+import com.example.workoutpoc.exchange.WeekProposal
 import com.example.workoutpoc.exchange.localExchange
 import com.example.workoutpoc.planning.LoadUnit
 import com.example.workoutpoc.planning.ProgramCodec
@@ -130,6 +131,16 @@ class DeviationDeviceTest {
             assertEquals("LB", context.preferredUnits.single { it.exerciseId == "squat" }.unit)
             val set = context.history.sessions.single { it.id == app.repository.state.value.sessionId }.sets.single()
             assertEquals(LoadUnit.LB, set.load!!.unit)
+
+            // The rules read the same catalog: the next week in that unit is accepted, and would be blocked without the preference.
+            val block = app.programs.library.value.programs.first { it.id == "device-test-program" }.blocks.first { b -> b.weeks.any { it.id == "week-two" } }
+            val next = block.weeks.last().let { w -> w.copy(id = "lb-week", days = w.days.map { d -> d.copy(id = "lb-${d.id}", exercises = d.exercises.map { e ->
+                e.copy(id = "lb-${e.id}", sets = e.sets.map { s -> s.copy(id = "lb-${s.id}", load = s.load?.let { if (it.unit == LoadUnit.KG) it.copy(unit = LoadUnit.LB) else it }) }) }) }) }
+            fun blocked() = runBlocking { app.proposals.check(WeekProposal("lb-proposal", 1, "device-test-program", block.id, "Agente ficticio", next, emptyList(), emptyList())) }
+                .blocking.filter { it.code == "UNIT_CHANGE" }.map { it.exerciseId }
+            assertEquals(emptyList<String>(), blocked())
+            runBlocking { app.catalog.replaceAll(saved.copy(exercises = saved.exercises.filter { it.id != "squat" })) }
+            assertEquals(listOf("squat"), blocked())
         } finally { runBlocking { app.catalog.replaceAll(saved) } }
     }
 

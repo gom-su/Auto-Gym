@@ -3,10 +3,13 @@ package com.example.workoutpoc.proposal
 import com.example.workoutpoc.exchange.WeekProposal
 import com.example.workoutpoc.planning.CardioPrescription
 import com.example.workoutpoc.planning.ExercisePrescription
+import com.example.workoutpoc.planning.LoadBasis
 import com.example.workoutpoc.planning.LoadUnit
 import com.example.workoutpoc.planning.PrescribedLoad
 import com.example.workoutpoc.planning.SetKind
 import com.example.workoutpoc.planning.WeekPlan
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 /** Which way something moves against the base week. [ADJUST] changes without clearly asking for more or less. */
@@ -24,6 +27,7 @@ import kotlinx.serialization.Serializable
  * Everything the review says about it is here, so a decision can keep the entry and still be readable when the base
  * week, the history or the proposal are gone. [reason] is only what the agent wrote; it is null when it gave none.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable data class WeekChange(
     val direction: Direction, val exerciseId: String?, val name: String,
     /** Day of the proposed week and prescription in it; null for something the week no longer has. */
@@ -37,14 +41,19 @@ import kotlinx.serialization.Serializable
     /** How the agent itself described this change. */
     val statement: String? = null,
     /** What the device has recorded about the exercise. */
-    val evidence: String? = null
-)
+    val evidence: String? = null,
+    /** Why the load is in another unit, when it is the one the person uses. Written only then, so other decisions stay as older versions know them. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val unitNote: String? = null
+) {
+    /** The same weight written in the unit the person uses: nothing else changes, so there is nothing to give a reason for. */
+    val onlyUnit get() = unitNote != null && direction == Direction.ADJUST && values.all { it.field == ChangedField.LOAD }
+}
 
 /** Compares the proposed week with its base for reading. The rules and their results do not depend on it. */
 object WeekChanges {
     private class Occurrence(val day: Int, val exercise: ExercisePrescription)
 
-    fun compare(proposal: WeekProposal, base: WeekPlan?, explanations: List<ExplainedChange>): List<WeekChange> {
+    fun compare(proposal: WeekProposal, base: WeekPlan?, explanations: List<ExplainedChange>, preferredUnits: Map<String, LoadUnit> = emptyMap()): List<WeekChange> {
         if (base == null) return emptyList()
         val week = proposal.week
         val baseDay = pairDays(base, week)
@@ -75,7 +84,9 @@ object WeekChanges {
                     else -> overall(old, ex, values)
                 }
                 out += WeekChange(direction, ex.exerciseId, ex.name, day.id, day.name, ex.id, values, swapped?.name,
-                    (old ?: swapped)?.let(::setLines).orEmpty())
+                    (old ?: swapped)?.let(::setLines).orEmpty(),
+                    unitNote = preferredUnits[ex.exerciseId]?.takeIf { old != null && it == switchedUnit(topWorkLoads(old), topWorkLoads(ex)) }
+                        ?.let { "En ${unitText(it, LoadBasis.TOTAL)}, la unidad que usas en este ejercicio." })
             }
             // What this day had and the proposal no longer has is listed with the day it leaves.
             pending.filter { it.day == baseDay[d] }.forEach { gone -> out += removed(gone.exercise, day.id, day.name) }
@@ -154,16 +165,25 @@ object WeekChanges {
         return out
     }
 
+    private fun topWorkLoads(ex: ExercisePrescription) = topLoads(ex.workSets().map { it.load })
+
     private fun loadChange(before: List<PrescribedLoad?>, after: List<PrescribedLoad?>): ValueChange? {
         if (before.isEmpty() || after.isEmpty() || before == after) return null
         fun words(l: List<PrescribedLoad?>) = l.distinct().joinToString("/", transform = ::loadText)
         val inWords = ValueChange(ChangedField.LOAD, words(before), words(after)).takeIf { it.before != it.after }
         // Sets without a load are left to the prescription beside it; the ones that have it can still be compared.
         val from = before.filterNotNull(); val to = after.filterNotNull()
-        val (unit, basis) = (from + to).map { it.unit to it.basis }.distinct().singleOrNull() ?: return inWords
-        if (from.isEmpty() || to.isEmpty() || unit == LoadUnit.BODYWEIGHT) return inWords
         fun range(l: List<PrescribedLoad>): String { val v = l.map { it.value }
             return if (v.min() == v.max()) amountText(v.min()) else "${amountText(v.min())}–${amountText(v.max())}" }
+        fun units(l: List<PrescribedLoad>) = l.map { it.unit to it.basis }.distinct()
+        // All from kg to lb, or back: each side in its own unit and the basis once, "10–12 kg → 22,5–27,5 lb por mano".
+        if (null !in before + after && units(from).size == 1 && units(to).size == 1 && switchedUnit(topLoads(from), topLoads(to)) != null) {
+            fun inUnit(l: List<PrescribedLoad>) = "${range(l)} ${unitText(l.first().unit, LoadBasis.TOTAL)}"
+            val basis = to.first().let { unitText(it.unit, it.basis).removePrefix(unitText(it.unit, LoadBasis.TOTAL)).trim() }
+            return ValueChange(ChangedField.LOAD, inUnit(from), inUnit(to), basis)
+        }
+        val (unit, basis) = units(from + to).singleOrNull() ?: return inWords
+        if (from.isEmpty() || to.isEmpty() || unit == LoadUnit.BODYWEIGHT) return inWords
         fun each(l: List<PrescribedLoad>) = l.joinToString("/") { amountText(it.value) }
         val (old, new) = when {
             range(from) != range(to) -> range(from) to range(to)
@@ -176,18 +196,20 @@ object WeekChanges {
     }
 
     /**
-     * The load decides when it changes: fewer reps with more weight is still a step up. Otherwise every value has to
-     * point the same way, with a lower RIR counting as more effort.
+     * The load decides when it changes: fewer reps with more weight is still a step up. Between kg and lb it is the real
+     * weight that counts, not the number. Otherwise every value has to point the same way, with a lower RIR counting as
+     * more effort.
      */
     private fun overall(old: ExercisePrescription, new: ExercisePrescription, values: List<ValueChange>): Direction {
         val b = old.workSets(); val a = new.workSets()
-        fun top(sets: List<com.example.workoutpoc.planning.SetPrescription>) = sets.mapNotNull { it.load }.groupBy { it.unit to it.basis }.mapValues { (_, l) -> l.maxOf { it.value } }
         fun sign(from: Double?, to: Double?) = if (from == null || to == null || from == to) 0 else if (to > from) 1 else -1
         val fields = values.map { it.field }
         if (ChangedField.LOAD in fields) {
-            val before = top(b); val after = top(a)
-            if (before.keys != after.keys) return Direction.ADJUST
-            val signs = after.map { (k, v) -> sign(before[k], v) }.filter { it != 0 }.distinct()
+            val before = topWorkLoads(old); val after = topWorkLoads(new)
+            if (before.keys != after.keys && switchedUnit(before, after) == null) return Direction.ADJUST
+            val switches = unitSwitches(before, after)
+            val signs = (after.filterKeys { key -> switches.none { it.covers(key) } }.map { (k, v) -> sign(before[k], v) } + switches.map { it.sign })
+                .filter { it != 0 }.distinct()
             if (signs.size == 1) return if (signs.single() > 0) Direction.UP else Direction.DOWN
         }
         val signs = fields.mapNotNull { f -> when (f) {
