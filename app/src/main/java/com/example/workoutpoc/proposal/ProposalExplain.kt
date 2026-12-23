@@ -30,6 +30,22 @@ import kotlin.math.roundToInt
 private fun Double.fmt() = if (this == Math.floor(this)) toLong().toString() else "%.1f".format(this)
 
 object ProposalExplain {
+    class Substitution(val old: ExercisePrescription, val new: ExercisePrescription, val dayName: String)
+
+    /** Exercises the week no longer has that are replaced at the same day and position by a new one. */
+    fun substitutions(base: WeekPlan, week: WeekPlan): List<Substitution> {
+        fun ids(w: WeekPlan) = w.days.flatMap { d -> d.exercises.map { it.exerciseId } }.toSet()
+        val removed = (ids(base) - ids(week)).toMutableSet(); val added = (ids(week) - ids(base)).toMutableSet()
+        val out = mutableListOf<Substitution>()
+        base.days.forEachIndexed { d, day -> day.exercises.forEachIndexed { i, old ->
+            val new = week.days.getOrNull(d)?.exercises?.getOrNull(i) ?: return@forEachIndexed
+            if (old.exerciseId in removed && new.exerciseId in added) {
+                removed -= old.exerciseId; added -= new.exerciseId; out += Substitution(old, new, day.name)
+            }
+        } }
+        return out
+    }
+
     fun explain(proposal: WeekProposal, base: WeekPlan?, sessions: List<WorkoutState>): List<ExplainedChange> {
         if (base == null) return emptyList()
         val format = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
@@ -50,15 +66,13 @@ object ProposalExplain {
         val out = mutableListOf<ExplainedChange>()
 
         // Substitutions: a removed exercise replaced at the same day and position by a new one.
-        val removed = (before.keys - after.keys).toMutableSet(); val added = (after.keys - before.keys).toMutableSet()
-        base.days.forEachIndexed { d, day -> day.exercises.forEachIndexed { i, old ->
-            val new = proposal.week.days.getOrNull(d)?.exercises?.getOrNull(i) ?: return@forEachIndexed
-            if (old.exerciseId in removed && new.exerciseId in added) {
-                removed -= old.exerciseId; added -= new.exerciseId
-                out += ExplainedChange(ChangeKind.SUBSTITUTION, new.exerciseId, new.name, "${new.name} sustituye a ${old.name} (${day.name}).",
-                    "${old.name}: ${evidence(old.exerciseId)}", reason(new.name, old.name, new.exerciseId, old.exerciseId))
-            }
-        } }
+        val replaced = substitutions(base, proposal.week)
+        replaced.forEach { s ->
+            out += ExplainedChange(ChangeKind.SUBSTITUTION, s.new.exerciseId, s.new.name, "${s.new.name} sustituye a ${s.old.name} (${s.dayName}).",
+                "${s.old.name}: ${evidence(s.old.exerciseId)}", reason(s.new.name, s.old.name, s.new.exerciseId, s.old.exerciseId))
+        }
+        val removed = before.keys - after.keys - replaced.map { it.old.exerciseId }.toSet()
+        val added = after.keys - before.keys - replaced.map { it.new.exerciseId }.toSet()
         removed.forEach { id -> val e = before.getValue(id).first()
             out += ExplainedChange(ChangeKind.REMOVAL, id, e.name, "Se retira ${e.name} (${before.getValue(id).sumOf { it.workSets().size }} series en la semana base).",
                 evidence(id), reason(e.name, id)) }

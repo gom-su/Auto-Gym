@@ -31,7 +31,7 @@ class EvaluationDeviceTest {
         val program = ProgramCodec.decode(app.assets.open("examples/variable-program-v1.json").use { it.readBytes().decodeToString() }
             .replace("fictional-program", programId).replace("Programa ficticio variable", "Programa ficticio de evaluación"))
         val weekId = "week-eval-$suffix"
-        val week = WeekPlan(weekId, "Semana evaluación", 1, listOf(SessionPlan("$weekId-d", "Día", listOf(
+        val week = WeekPlan(weekId, "Semana evaluación $suffix", 1, listOf(SessionPlan("$weekId-d", "Día", listOf(
             ExercisePrescription("$weekId-e", "squat", "Sentadilla ficticia", listOf(
                 SetPrescription("$weekId-s", 5, 2, PrescribedLoad(5.0, LoadUnit.KG, LoadBasis.PER_SIDE), 90)))))))
         runBlocking {
@@ -48,7 +48,7 @@ class EvaluationDeviceTest {
     @Test fun expected_result_is_recorded_and_pending() {
         device.openTab("Agente")
         device.clickText("Propuestas de semana")
-        device.clickText("proposal-eval-$suffix v1")
+        device.clickText("Semana evaluación $suffix")
         device.scrollToText("Evaluación posterior")
         device.clickText("Guardar resultado esperado")
         val end = SystemClock.elapsedRealtime() + 6_000

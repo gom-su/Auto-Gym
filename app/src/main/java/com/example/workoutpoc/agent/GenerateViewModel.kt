@@ -12,6 +12,7 @@ import com.example.workoutpoc.planning.BriefStatus
 import com.example.workoutpoc.planning.NextWeekBrief
 import com.example.workoutpoc.planning.PlanOutline
 import com.example.workoutpoc.planning.PlanOutlines
+import com.example.workoutpoc.proposal.digest
 import com.example.workoutpoc.workoutApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,8 @@ data class GenerateUiState(
     val questions: List<AgentQuestion>? = null,
     /** Week number of the proposal this screen just saved. */
     val savedWeek: Int? = null,
+    /** That proposal, and how it differs from the previous week in one line. */
+    val savedImportId: String? = null, val savedDigest: String? = null,
     val savedPlan: String? = null,
     /** All days of the final week have records or an explicit not-performed mark. */
     val cycleReady: Boolean = false
@@ -129,7 +132,7 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
     private suspend fun startGeneration(note: String, supersedes: String?, regenerates: Pair<String, String>?) {
         discard()
         replacing = supersedes
-        mutableUi.value = mutableUi.value.copy(savedWeek = null, savedPlan = null, questions = null)
+        mutableUi.value = mutableUi.value.copy(savedWeek = null, savedImportId = null, savedDigest = null, savedPlan = null, questions = null)
         val key = app.apiKey.key() ?: throw AgentException("Guarda primero tu llave API de Claude.")
         // Building and encoding the whole history is kept off the main thread.
         val (data, defaultJson) = withContext(Dispatchers.Default) { app.localExchange(ExchangeType.TrainingContext).let { it to compact.encodeToString(it) } }
@@ -203,13 +206,19 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
                 superseded?.let { app.exchanges.removeSuperseded(it) }
                 // Shown as saved at once: a cancellation or a failed reload after this point must not hide it.
                 val plan = step.pkg.outline
-                mutableUi.value = mutableUi.value.copy(questions = null, savedWeek = week, savedPlan = plan?.name, regeneratingId = null, regeneratingWeekId = null,
+                mutableUi.value = mutableUi.value.copy(questions = null, savedWeek = week, savedImportId = step.pkg.importId.takeIf { plan == null },
+                    savedPlan = plan?.name, regeneratingId = null, regeneratingWeekId = null,
                     message = if (plan != null) "Nuevo plan de 12 semanas guardado. Revísalo y actívalo en Planes de periodización."
                         else "Propuesta de la semana $week guardada. Queda pendiente de tu aprobación.")
                 discard(); load()
+                if (plan == null) mutableUi.value = mutableUi.value.copy(savedDigest = digest(step.pkg.importId))
             }
         }
     }
+
+    /** Only a preview of the review: a proposal that cannot be compared is still saved and can be opened. */
+    private suspend fun digest(importId: String): String? = try { app.proposals.evaluate(importId).digest() }
+        catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
     private suspend fun load() {
         // An unreadable key is reported, and the rest of the screen still loads so it can be replaced.

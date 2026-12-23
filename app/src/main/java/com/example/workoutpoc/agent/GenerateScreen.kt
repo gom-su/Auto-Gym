@@ -28,7 +28,6 @@ fun GenerateScreen(
     val newCycle = ui.newCycle
     AppScreen(if (newCycle) "Nuevo plan de 12 semanas" else "Generar siguiente semana", "Volver a Agente", onBack, backEnabled = !ui.generating, busy = ui.busy, message = ui.message) {
         if (!ui.ready && !ui.busy) item { RetryAction("Reintentar", onRetry, enabled = true) }
-        item { SupportingText("La app envía tu historial de entrenamiento, planes y mediciones corporales a Claude con tu llave API. Revisas y apruebas el resultado antes de usarlo.") }
         ui.savedPlan?.let { name -> item {
             ContentCard {
                 Text("Nuevo plan guardado", style = MaterialTheme.typography.titleMedium)
@@ -39,12 +38,14 @@ fun GenerateScreen(
         ui.savedWeek?.let { saved ->
             item {
                 ContentCard {
-                    Text("Semana $saved propuesta", style = MaterialTheme.typography.titleMedium)
-                    SupportingText("Revisa los cambios, las reglas y los motivos antes de decidir.", small = true)
-                    PrimaryAction("Revisar y aprobar", onProposals, icon = AppIcons.Bolt)
+                    Text("Semana $saved lista para revisar", style = MaterialTheme.typography.titleLarge)
+                    ui.savedDigest?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                    SupportingText("No cambia nada en tu programa hasta que la apruebes.")
+                    PrimaryAction("Revisar semana", onProposals, icon = AppIcons.Bolt, tall = true)
                 }
             }
         }
+        item { SupportingText("La app envía tu historial de entrenamiento, planes y mediciones corporales a Claude con tu llave API. Revisas y apruebas el resultado antes de usarlo.") }
         if (!ui.key.present) keySection(ui, onSaveKey, onClearKey)
 
         item { SectionHeader(if (newCycle) "Siguiente ciclo" else "Semana a generar") }
@@ -122,7 +123,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.keySection(ui: Genera
 
 /** One card per question: the model's options, the recommended one first, plus a free answer. */
 @Composable
-private fun QuestionsForm(questions: List<AgentQuestion>, enabled: Boolean, onAnswer: (List<String>) -> Unit, onCancel: () -> Unit) {
+internal fun QuestionsForm(questions: List<AgentQuestion>, enabled: Boolean, onAnswer: (List<String>) -> Unit, onCancel: () -> Unit) {
     // The choice per question: an option index, options.size for the free answer, or -1. Saved, so a rotation or a
     // scroll that takes the form off screen does not clear what was already answered.
     var picked by rememberSaveable(questions) { mutableStateOf(List(questions.size) { -1 }) }

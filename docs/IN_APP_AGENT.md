@@ -18,7 +18,7 @@ You need an active plan (**Agente › Planes de periodización**). Only the init
 3. Optionally write a note for that week (pain, sleep, schedule, your average body weight). It is sent as written.
 4. Tap **Generar semana N**. It usually takes one to three minutes; keep the app open. **Cancelar** stops it and saves nothing.
 5. If Claude needs something decisive, each question shows exactly three predefined radio-button choices (the recommended one first), plus a fourth radio choice, **Otra**, which opens a free-text field. Nothing is selected by default, and a blank custom answer cannot be submitted. **Enviar respuestas** continues the same request. It can ask at most twice.
-6. When the proposal arrives, **Revisar y aprobar** opens **Propuestas de semana**. Approving it adds the week to the program, as with any imported proposal.
+6. When the proposal arrives, the card says how the week differs from the last one, and **Revisar semana** opens [its review](PROPOSAL_REVIEW.md#the-review-screen). Approving it adds the week to the program, as with any imported proposal. **Regenerar con feedback**, in the review, asks for another version without leaving it.
 
 ## Finish a cycle and generate the next plan
 

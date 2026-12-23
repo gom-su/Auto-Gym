@@ -66,21 +66,28 @@ class ProposalDeviceTest {
         assertTrue(app.programs.library.value.programs.single { it.id == "proposal-device-program" }.blocks.flatMap { it.weeks }.none { it.id == weekId })
         device.pressBack()
         click("Propuestas de semana")
-        click("proposal-device-$suffix v1")
-        device.scrollToText("Estado: Pendiente de tu decisión")
-        device.scrollToText("• Press ficticio: carga +33 %")
-        click("Aprobar y añadir semana")
+        click("Semana dispositivo $suffix")
+        // The first screen answers it: which week, what needs attention, and the decision within reach, without scrolling.
+        assertTrue(device.wait(Until.hasObject(By.text("Aprobar semana")), 6_000))
+        assertTrue(device.hasObject(By.text("Pendiente")))
+        assertTrue(device.hasObject(By.text("Carga por encima de tu límite")))
+        assertTrue(device.hasObject(By.text("Regenerar con feedback")))
+        // The change is told once, as before and after, with its warning beside it.
+        device.scrollToText("La carga sube 33")
+        assertEquals(1, device.findObjects(By.textStartsWith("3 → 4")).size)
+        device.clickText("Aprobar semana")
         val end2 = SystemClock.elapsedRealtime() + 6_000
         while (app.proposals.state.value.decisions.none { it.importId == importId } && SystemClock.elapsedRealtime() < end2) SystemClock.sleep(100)
         assertEquals(DecisionStatus.APPROVED, app.proposals.state.value.decisions.single { it.importId == importId }.status)
         val saved = runBlocking { File(app.filesDir, "datastore/programs-v1.json").inputStream().use { ProgramLibrarySerializer.readFrom(it) } }
         assertNotNull(saved.programs.single { it.id == "proposal-device-program" }.findDay(weekId, "$weekId-day"))
-        device.scrollToText("Estado: Aprobada")
-        // AG-07: explained changes; AG-03: the decision is reviewable afterwards in the history.
-        assertNotNull(device.scrollToText("Aumento · Press ficticio: carga máxima 3 → 4"))
+        // AG-07: explained changes; AG-03: the decision is reviewable afterwards in the history, with the accepted warnings.
+        device.scrollToText("Aprobada el")
+        assertNotNull(device.scrollToText("3 → 4"))
+        assertNotNull(device.scrollToText("Avisos que aceptaste"))
         device.clickText("Ver todas las propuestas")
         device.scrollToText("Historial de decisiones")
-        assertNotNull(device.scrollToText("· Aprobada · proposal-device-$suffix v1", contains = true))
+        assertNotNull(device.scrollToText("Semana dispositivo $suffix"))
         device.pressHome()
     }
 }
