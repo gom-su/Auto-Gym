@@ -27,6 +27,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.workoutpoc.domain.*
+import com.example.workoutpoc.notification.LockScreenNotices
+import com.example.workoutpoc.notification.lockScreenNotices
+import com.example.workoutpoc.notification.openLockScreenSettings
 import com.example.workoutpoc.overlay.WorkoutOverlayService
 import com.example.workoutpoc.presentation.*
 import com.example.workoutpoc.timer.*
@@ -89,6 +92,7 @@ class MainActivity : ComponentActivity() {
     private var recordEditorRequest: com.example.workoutpoc.presentation.RecordEditorRequest? by mutableStateOf(null)
     private var notificationEnabled: Boolean by mutableStateOf(false)
     private var overlayGranted: Boolean by mutableStateOf(false)
+    private var lockScreenNotices: LockScreenNotices by mutableStateOf(LockScreenNotices.ALLOWED)
     private var message: String? by mutableStateOf(null)
     private var pendingMode: String? = null
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -114,7 +118,6 @@ class MainActivity : ComponentActivity() {
                 workoutApp.safely { RestTimer(workoutApp.repository).run() }
             }
         }
-        lifecycleScope.launch { workoutApp.safely { workoutApp.settings.restore() } }
         setContent { com.example.workoutpoc.ui.theme.AutoGymTheme { Screens() } }
     }
 
@@ -277,6 +280,9 @@ class MainActivity : ComponentActivity() {
                 demoAvailable = state.source == null, onDemo = nav::openSession,
                 loggingMode = workoutApp.settings.settings.collectAsStateWithLifecycle().value.loggingMode,
                 onLoggingMode = { mode -> lifecycleScope.launch { workoutApp.safely { workoutApp.settings.setLoggingMode(mode) } } },
+                lockScreenControls = workoutApp.settings.settings.collectAsStateWithLifecycle().value.lockScreenControls,
+                onLockScreenControls = { shown -> lifecycleScope.launch { workoutApp.safely { workoutApp.settings.setLockScreenControls(shown) } } },
+                lockScreenNotices = lockScreenNotices, onLockScreenSettings = { openLockScreenSettings(this) },
                 onBackup = { generateModel.cancel(); nav.open(Destination.Backup) },
                 apiKey = keyUi.key, keyBusy = keyUi.busy, keyMessage = keyUi.message,
                 onSaveKey = generateModel::saveKey, onClearKey = generateModel::clearKey, onGenerate = { nav.open(Destination.Generate) })
@@ -508,6 +514,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         notificationEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
         overlayGranted = Settings.canDrawOverlays(this)
+        lockScreenNotices = lockScreenNotices(this)
     }
 
     private fun requestMode(mode: String) {

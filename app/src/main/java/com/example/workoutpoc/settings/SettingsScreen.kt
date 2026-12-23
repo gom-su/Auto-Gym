@@ -1,11 +1,16 @@
 package com.example.workoutpoc.settings
 
+import android.os.Build
 import androidx.compose.runtime.Composable
 import com.example.workoutpoc.agent.ApiKeyCard
 import com.example.workoutpoc.agent.ApiKeyStatus
+import com.example.workoutpoc.notification.LockScreenNotices
 import com.example.workoutpoc.ui.*
 
-/** Ajustes: device permissions for logging, the Claude API key, one-off data tools and the demo, kept out of everyday navigation. */
+/**
+ * Ajustes: device permissions for logging, the lock-screen controls, the Claude API key, one-off data tools and the demo,
+ * kept out of everyday navigation.
+ */
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit, notificationEnabled: Boolean, overlayGranted: Boolean,
@@ -14,7 +19,9 @@ fun SettingsScreen(
     loggingMode: LoggingMode = LoggingMode.NOTIFICATION, onLoggingMode: (LoggingMode) -> Unit = {},
     /** The Claude API key: its status, whether a key operation is running, and that operation's message. */
     apiKey: ApiKeyStatus = ApiKeyStatus(), keyBusy: Boolean = false, keyMessage: String? = null,
-    onSaveKey: (String) -> Unit = {}, onClearKey: () -> Unit = {}, onGenerate: () -> Unit = {}, onBackup: () -> Unit = {}
+    onSaveKey: (String) -> Unit = {}, onClearKey: () -> Unit = {}, onGenerate: () -> Unit = {}, onBackup: () -> Unit = {},
+    lockScreenControls: Boolean = true, onLockScreenControls: (Boolean) -> Unit = {},
+    lockScreenNotices: LockScreenNotices = LockScreenNotices.ALLOWED, onLockScreenSettings: () -> Unit = {}
 ) {
     AppScreen("Ajustes", "Volver", onBack, busy = keyBusy, message = keyMessage) {
         item { SectionHeader("Registro") }
@@ -27,6 +34,17 @@ fun SettingsScreen(
         item { NavRow("Notificaciones", onNotificationSettings, icon = AppIcons.Notifications,
             supporting = if (notificationEnabled) "Activadas: registra series desde la notificación"
                 else "Desactivadas: la sesión solo se registra en la aplicación") }
+        item { SwitchRow("Controles al bloquear", lockScreenControls, onLockScreenControls, icon = AppIcons.Lock,
+            supporting = "Pausa y avanza desde la pantalla de bloqueo. Quien vea tu teléfono verá el entrenamiento.") }
+        // One quiet hint, only while it can matter; the phone has the last word on what its lock screen shows.
+        if (lockScreenControls && notificationEnabled) item { NavRow("Ajustes de bloqueo del teléfono", onLockScreenSettings,
+            icon = AppIcons.Settings, supporting = when {
+                lockScreenNotices == LockScreenNotices.PHONE_HIDDEN -> "Tu teléfono oculta las notificaciones al bloquearse. Toca para mostrarlas."
+                lockScreenNotices == LockScreenNotices.CHANNEL_HIDDEN -> "Tu teléfono oculta el entrenamiento al bloquearse. Toca para mostrarlo."
+                Build.MANUFACTURER.equals("samsung", ignoreCase = true) ->
+                    "Si no ves los controles al bloquear, muestra las notificaciones como tarjetas, no solo iconos."
+                else -> "Si no ves los controles al bloquear, permite ahí las notificaciones."
+            }) }
         item { NavRow("Panel flotante", onOverlaySettings, icon = AppIcons.Bubble,
             supporting = if (overlayGranted) "Autorizado para mostrarse sobre otras aplicaciones"
                 else "Sin permiso para mostrarse sobre otras aplicaciones") }

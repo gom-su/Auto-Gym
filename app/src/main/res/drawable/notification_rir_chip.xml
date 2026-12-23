@@ -1,0 +1,2 @@
+<!-- The chip is drawn under its label, while the whole 48 dp column stays tappable. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/notification_primary" android:insetTop="16dp"/>
