@@ -41,7 +41,7 @@ internal fun loadText(load: PrescribedLoad?): String = when {
     else -> "${amountText(load.value)} ${unitText(load.unit, load.basis)}"
 }
 
-/** Whole minutes from two minutes on; shorter or uneven rests stay in seconds, as they are said in the gym. */
+/** Whole minutes as minutes; shorter or uneven rests stay in seconds, as they are said in the gym. */
 internal fun restText(seconds: Int): String =
     if (seconds >= 60 && seconds % 60 == 0) "${seconds / 60} min" else "$seconds s"
 

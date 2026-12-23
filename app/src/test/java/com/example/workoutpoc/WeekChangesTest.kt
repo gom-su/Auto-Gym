@@ -73,6 +73,16 @@ class WeekChangesTest {
         assertEquals(listOf("descanso 90 s → 90 s–3 min"), change(one("a", 10 to 90, 10 to 90), one("b", 10 to 180, 10 to 90)).values.text())
     }
 
+    @Test fun `sets without a load do not hide the change of the ones that have it`() {
+        fun one(id: String, vararg loads: Double?) = ExercisePrescription(id, "press", "Press", loads.mapIndexed { i, v ->
+            SetPrescription("$id-$i", 10, 2, v?.let { PrescribedLoad(it, LoadUnit.MACHINE_SETTING, LoadBasis.MACHINE_SETTING) }, 90) })
+        fun change(before: ExercisePrescription, after: ExercisePrescription) = compare(week(1, day("1A", "Día A", before)), proposal(week(2, day("2A", "Día A", after)))).single()
+        val up = change(one("a", 3.0, null), one("b", 4.0, 4.0))
+        assertEquals(Direction.UP, up.direction); assertEquals(listOf("posición 3 → 4"), up.values.text())
+        assertEquals(listOf("sin carga indicada → posición 4"), change(one("a", null, null), one("b", 4.0, 4.0)).values.text())
+        assertEquals(listOf("posición 4 → posición 4/sin carga indicada"), change(one("a", 4.0, 4.0), one("b", 4.0, null)).values.text())
+    }
+
     @Test fun `days are matched by name and a moved exercise is compared with its own prescription`() {
         val before = week(1, day("1A", "Día A", ex("1A", "row", "Remo", kg = 40.0)), day("1B", "Día B", ex("1B", "row", "Remo", kg = 50.0)), day("1C", "Día C", ex("1C", "calf", "Gemelo")))
         val next = week(2, day("2B", "Día B", ex("2B", "row", "Remo", kg = 55.0)), day("2A", "Día A", ex("2A", "row", "Remo", kg = 40.0), ex("2A", "calf", "Gemelo")))

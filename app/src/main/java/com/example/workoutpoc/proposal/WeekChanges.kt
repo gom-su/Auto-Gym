@@ -156,18 +156,23 @@ object WeekChanges {
 
     private fun loadChange(before: List<PrescribedLoad?>, after: List<PrescribedLoad?>): ValueChange? {
         if (before.isEmpty() || after.isEmpty() || before == after) return null
-        val keys = (before + after).map { l -> l?.let { it.unit to it.basis } }.distinct()
-        val (unit, basis) = keys.singleOrNull() ?: return ValueChange(ChangedField.LOAD, before.distinct().joinToString("/", transform = ::loadText),
-            after.distinct().joinToString("/", transform = ::loadText)).takeIf { it.before != it.after }
-        if (unit == LoadUnit.BODYWEIGHT) return ValueChange(ChangedField.LOAD, before.distinct().joinToString("/", transform = ::loadText),
-            after.distinct().joinToString("/", transform = ::loadText)).takeIf { it.before != it.after }
-        fun range(l: List<PrescribedLoad?>): String { val v = l.map { it!!.value }
+        fun words(l: List<PrescribedLoad?>) = l.distinct().joinToString("/", transform = ::loadText)
+        val inWords = ValueChange(ChangedField.LOAD, words(before), words(after)).takeIf { it.before != it.after }
+        // Sets without a load are left to the prescription beside it; the ones that have it can still be compared.
+        val from = before.filterNotNull(); val to = after.filterNotNull()
+        val (unit, basis) = (from + to).map { it.unit to it.basis }.distinct().singleOrNull() ?: return inWords
+        if (from.isEmpty() || to.isEmpty() || unit == LoadUnit.BODYWEIGHT) return inWords
+        fun range(l: List<PrescribedLoad>): String { val v = l.map { it.value }
             return if (v.min() == v.max()) amountText(v.min()) else "${amountText(v.min())}–${amountText(v.max())}" }
-        fun each(l: List<PrescribedLoad?>) = l.joinToString("/") { amountText(it!!.value) }
-        val (from, to) = if (range(before) != range(after)) range(before) to range(after)
-            else if (before.size == after.size) each(before) to each(after) else return null
-        return if (unit == LoadUnit.MACHINE_SETTING) ValueChange(ChangedField.LOAD, from, to, prefix = "posición")
-            else ValueChange(ChangedField.LOAD, from, to, unitText(unit, basis))
+        fun each(l: List<PrescribedLoad>) = l.joinToString("/") { amountText(it.value) }
+        val (old, new) = when {
+            range(from) != range(to) -> range(from) to range(to)
+            before.size != after.size -> return null
+            from.size == to.size && each(from) != each(to) -> each(from) to each(to)
+            else -> return inWords
+        }
+        return if (unit == LoadUnit.MACHINE_SETTING) ValueChange(ChangedField.LOAD, old, new, prefix = "posición")
+            else ValueChange(ChangedField.LOAD, old, new, unitText(unit, basis))
     }
 
     /**
