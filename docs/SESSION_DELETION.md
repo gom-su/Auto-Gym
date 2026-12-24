@@ -1,6 +1,6 @@
 # Deleting a session
 
-**Progreso > Sesiones >** a session **> Borrar sesión** (red, at the end of the detail) removes one recorded session. The confirmation names it (week, day, date, sets and cardio) and says what changes: the status its plan day will show without it, what happens to its comments, and that only a backup can bring it back. Afterwards the list shows "Sesión borrada: …".
+**Progreso > Sesiones >** a session **> Borrar sesión** (red, at the end of the detail) removes one recorded session. The confirmation names it (week, day, date, sets and cardio) and says what changes: the status its plan day will show without it, what happens to its comments, and that a copy of all the data is saved first. If that copy fails, nothing is deleted until the person decides ([automatic copies](FULL_BACKUP.md#automatic-copies)). Afterwards the list shows "Sesión borrada: …".
 
 Any finished session can be deleted: complete, partial, cardio only, the demo, or of a program that no longer exists. A session **in progress** cannot; its detail says to finish it first, and the repository refuses it too.
 
@@ -24,7 +24,7 @@ Hoy, Adherencia, exposures, charts, stagnation, phase comparison, CSV, exchange 
 | A context open for review in **Intercambio JSON** | Closed if it carries the session, or a [summary](JSON_EXCHANGE.md#summarised-history), which does not say which sessions it was made from. |
 | Archived exchange packages, exported files | Unchanged: they are records of what was shared. Importing them never creates sessions. |
 | Week generation with questions waiting | Continues with the context already sent. Cancel it and generate again to leave the session out. |
-| Backups | Unchanged, including the automatic one until the next workout ends ([full backup](FULL_BACKUP.md)). Restoring one that includes the session brings it back. Signed deliveries carry only proposals and plans, so sync cannot. |
+| Backups | Unchanged. The automatic copy made before the deletion has the session, and stays however many deletions follow ([automatic copies](FULL_BACKUP.md#automatic-copies)). Restoring it brings the session back, and replaces what was recorded since. Signed deliveries carry only proposals and plans, so sync cannot. |
 
 ## Failures
 

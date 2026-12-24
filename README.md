@@ -122,7 +122,7 @@ Open the **Plan** tab, choose a saved program day and tap **Entrenar este día**
 
 ### Full backup
 
-Open **Ajustes > Respaldo completo** to **Exportar respaldo completo** into one JSON file, or **Restaurar respaldo** with a comparison and explicit confirmation before replacing local data. This includes all 12 training/settings stores and keeps the full edit history, measurement methods and exercise aliases. Pairing keys remain on their device. See [full backup format, flow and guarantees](docs/FULL_BACKUP.md). The interchange v1 contract is unchanged.
+Open **Ajustes > Respaldo completo** to **Exportar respaldo completo** into one JSON file, or **Restaurar respaldo** with a comparison and explicit confirmation before replacing local data. This includes all 12 training/settings stores and keeps the full edit history, measurement methods and exercise aliases. Pairing keys remain on their device. The app also saves dated copies by itself in **Downloads → Auto-Gym**, after a workout and before anything is deleted or replaced. See [full backup format, flow and guarantees](docs/FULL_BACKUP.md). The interchange v1 contract is unchanged.
 
 ### Session history
 

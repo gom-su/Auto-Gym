@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.dataStoreFile
 import com.example.workoutpoc.backup.BackupExporter
+import com.example.workoutpoc.backup.CopyGuard
 import com.example.workoutpoc.data.*
 import com.example.workoutpoc.planning.ProgramRepository
 import com.example.workoutpoc.planning.ProgramLibrarySerializer
@@ -20,7 +21,9 @@ class WorkoutApplication : Application() {
         com.example.workoutpoc.backup.BackupRepository(repository, programs, outlines, exchanges, proposals,
             measurements, catalog, planningAnswers, weekAnnotations, migrations, settings, comments)
     }
-    internal val backupExporter by lazy { BackupExporter(this, backups) }
+    internal val backupExporter by lazy { BackupExporter(this, backups, scope) }
+    /** Every action that deletes or replaces data asks it first (docs/FULL_BACKUP.md). */
+    internal val copyGuard by lazy { CopyGuard({ message, e -> Log.e("AutoGymBackup", message, e) }) { backupExporter.copyNow() } }
     val comments: SessionCommentRepository by lazy {
         SessionCommentRepository(DataStoreFactory.create(
             com.example.workoutpoc.domain.SessionCommentLogSerializer,
@@ -121,6 +124,8 @@ class WorkoutApplication : Application() {
         scope.launch { safely { repository.restore() } }
         // The notification depends on them too, and it can be up without the Activity.
         scope.launch { safely { settings.restore() } }
+        // Gives a date to the copy of an earlier version, before the app could be reinstalled and lose the right to rename it.
+        scope.launch(Dispatchers.IO) { backupExporter.refreshAutomatic() }
         scope.launch {
             try {
                 wearBridge.publishChanges()

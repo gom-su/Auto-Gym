@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
      */
     @Composable
     private fun Screens() {
+        com.example.workoutpoc.backup.CopyFailedDialog(workoutApp.copyGuard)
         val nav = rememberAppNavigator()
         val backupUi by backupModel.ui.collectAsStateWithLifecycle()
         LaunchedEffect(backupUi.restoreGeneration) {
@@ -163,7 +164,8 @@ class MainActivity : ComponentActivity() {
                 when (top) {
                     Destination.Plans -> planModel.refresh(); Destination.Proposals -> proposalModel.refresh()
                     Destination.Questions -> questionsModel.refresh(); Destination.Stagnation -> stagnationModel.refresh()
-                    Destination.Generate, Destination.Settings -> generateModel.refresh(); else -> Unit
+                    Destination.Generate, Destination.Settings -> generateModel.refresh()
+                    Destination.Backup -> workoutApp.backupExporter.refreshAutomatic(); else -> Unit
                 }
             }
             CompositionLocalProvider(LocalBackLabel provides nav.backLabel()) {
@@ -272,11 +274,11 @@ class MainActivity : ComponentActivity() {
         when (top) {
             Destination.Backup -> {
                 val backupUi by backupModel.ui.collectAsStateWithLifecycle()
-                val automaticError by workoutApp.backupExporter.automaticError.collectAsStateWithLifecycle()
+                val automatic by workoutApp.backupExporter.automatic.collectAsStateWithLifecycle()
                 com.example.workoutpoc.backup.BackupScreen(backupUi, nav::back,
                     { backupModel.prepareExport { backupDestination.launch(it) } },
                     { backupFile.launch(arrayOf("*/*")) }, backupModel::cancelReview, backupModel::confirmRestore,
-                    automaticError = automaticError)
+                    automatic = automatic)
             }
             Destination.Session -> SessionScreen(nav, state, ready, error)
             Destination.Settings -> {

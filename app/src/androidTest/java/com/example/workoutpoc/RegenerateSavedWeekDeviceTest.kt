@@ -108,7 +108,7 @@ class RegenerateSavedWeekDeviceTest {
             device.clickText("Cancelar"); shown("Generación cancelada."); shown("Reemplazar…")
             assertEquals(listOf(second.importId), pending().map { it.importId })
 
-            device.clickText("Reemplazar…"); shown("Reemplaza Semana 2, que no tiene sesiones registradas. No se puede deshacer.")
+            device.clickText("Reemplazar…"); shown("Reemplaza Semana 2, que no tiene sesiones registradas. Antes se guarda una copia de todos tus datos.")
             device.clickText("Confirmar reemplazo"); shown("Semana 2 aprobada: reemplaza la anterior.")
             assertEquals(week(2, 22.0, "c"), app.programs.library.value.programs.single { it.id == programId }.blocks.single().weeks.last())
             assertEquals("What was trained in week 1 stays", 2, app.repository.archived.value.sessions.count { it.source?.programId == programId })
