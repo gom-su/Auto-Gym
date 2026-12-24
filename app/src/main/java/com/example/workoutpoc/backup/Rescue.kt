@@ -46,12 +46,13 @@ fun dataNotice(problems: Map<DataPart, ReadProblem>): DataNotice? {
     val parts = problems.keys.sorted()
     if (parts.isEmpty()) return null
     val rest = if (parts.size < DataPart.entries.size) " El resto de tus datos está bien." else ""
-    val named = if (parts.size > 3) "No se pueden leer ${parts.size} partes de tus datos" else cannotRead(parts)
+    val names = parts.map { it.label }.spanishList()
+    val title = if (parts.size > 3) "No se pueden leer ${parts.size} partes de tus datos" else cannotRead(parts)
+    val which = if (parts.size > 3) names.replaceFirstChar(Char::uppercase) + ". " else ""
     return when (problems.values.toSet().singleOrNull()) {
-        ReadProblem.UNREADABLE -> DataNotice(named, "Puede ser pasajero: no se ha borrado nada.$rest", retry = true)
-        ReadProblem.NEWER -> DataNotice("Actualiza Auto-Gym",
-            "Hay datos guardados con una versión más nueva: ${parts.map { it.label }.spanishList()}.$rest", retry = false)
-        else -> DataNotice(named, "No se ha borrado nada.$rest", retry = false)
+        ReadProblem.UNREADABLE -> DataNotice(title, "${which}Puede ser pasajero: no se ha borrado nada.$rest", retry = true)
+        ReadProblem.NEWER -> DataNotice("Actualiza Auto-Gym", "Hay datos guardados con una versión más nueva: $names.$rest", retry = false)
+        else -> DataNotice(title, "${which}No se ha borrado nada.$rest", retry = false)
     }
 }
 
@@ -59,9 +60,9 @@ fun dataNotice(problems: Map<DataPart, ReadProblem>): DataNotice? {
 fun unavailableText(parts: List<DataPart>): String =
     "Aquí hace falta leer ${parts.map { it.label }.spanishList()}, y ahora no se puede. No significa que no haya datos."
 
-fun ReadProblem.explanation(plural: Boolean): String = when (this) {
+val ReadProblem.explanation: String get() = when (this) {
     ReadProblem.DAMAGED -> "El archivo está dañado y la app no puede abrirlo."
-    ReadProblem.NEWER -> "No ${if (plural) "están dañados" else "está dañado"}: una versión más nueva de Auto-Gym guardó el archivo. Actualiza la aplicación para verlo."
+    ReadProblem.NEWER -> "El archivo no está dañado: lo guardó una versión más nueva de Auto-Gym. Actualiza la aplicación para verlo."
     ReadProblem.UNREADABLE -> "El teléfono no entregó el archivo. Puede ser pasajero: vuelve a intentarlo."
 }
 

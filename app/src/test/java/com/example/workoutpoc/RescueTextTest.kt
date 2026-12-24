@@ -25,8 +25,9 @@ class RescueTextTest {
         assertEquals("No se puede leer la sesión actual", damaged.title)
         assertTrue(damaged.text.contains("El resto de tus datos está bien."))
         assertFalse(damaged.retry)
-        assertEquals("No se pueden leer 4 partes de tus datos",
-            notice(SESSION to ReadProblem.DAMAGED, HISTORY to ReadProblem.DAMAGED, SETTINGS to ReadProblem.DAMAGED, PROGRAMS to ReadProblem.DAMAGED)!!.title)
+        val several = notice(SETTINGS to ReadProblem.DAMAGED, HISTORY to ReadProblem.DAMAGED, SESSION to ReadProblem.DAMAGED, PROGRAMS to ReadProblem.NEWER)!!
+        assertEquals("No se pueden leer 4 partes de tus datos", several.title)
+        assertTrue(several.text, several.text.startsWith("La sesión actual, el historial de sesiones, los programas y los ajustes. No se ha borrado nada."))
         assertFalse(dataNotice(DataPart.entries.associateWith { ReadProblem.DAMAGED })!!.text.contains("El resto"))
     }
 
@@ -43,7 +44,7 @@ class RescueTextTest {
         for (part in DataPart.entries) {
             assertTrue(part.loss.endsWith("."))
             val texts = listOf(part.loss, unavailableText(listOf(part))) + ReadProblem.entries.flatMap { problem ->
-                listOf(problem.explanation(part.plural), dataNotice(mapOf(part to problem))!!.let { it.title + it.text }) }
+                listOf(problem.explanation, dataNotice(mapOf(part to problem))!!.let { it.title + it.text }) }
             texts.forEach { assertFalse(it, it.contains(".json") || it.contains(part.name)) }
         }
         assertEquals("La copia del archivo dañado está en Descargas → Auto-Gym: copia.json.", KeptCopies("Descargas → Auto-Gym", listOf("copia.json")).summary())

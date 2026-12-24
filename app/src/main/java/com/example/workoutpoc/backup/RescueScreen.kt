@@ -57,11 +57,11 @@ fun RescueScreen(problems: Map<DataPart, ReadProblem>, ui: RescueUiState, folder
                             ReadProblem.UNREADABLE -> StatusPill("Sin leer", Tone.Warning)
                         }
                     }
-                    SupportingText(problem.explanation(part.plural))
+                    SupportingText(problem.explanation)
                 }
             }
         }
-        if (problems.size > damaged.size) item {
+        if (ReadProblem.UNREADABLE in problems.values) item {
             if (damaged.isEmpty()) PrimaryAction("Reintentar", onRetry, enabled = !ui.busy, icon = AppIcons.Refresh)
             else SecondaryAction("Reintentar", onRetry, enabled = !ui.busy, icon = AppIcons.Refresh)
         }
@@ -69,12 +69,12 @@ fun RescueScreen(problems: Map<DataPart, ReadProblem>, ui: RescueUiState, folder
             item { SectionHeader("Si tienes un respaldo") }
             item { SupportingText("Reemplaza todos tus datos por los del archivo, también los que están bien. Verás la comparación antes de confirmar. Los respaldos automáticos están en $folder.") }
             if (inTheWay.isEmpty()) item { PrimaryAction("Elegir respaldo", onChooseBackup, enabled = !ui.busy, icon = AppIcons.Upload) }
-            else item { Banner("Primero hay que poder leer ${inTheWay.map { it.label }.spanishList()}: un respaldo también lo reemplazaría.", tone = Tone.Warning) }
+            else item { Banner("Primero hay que poder leer ${inTheWay.map { it.label }.spanishList()}: un respaldo también reemplazaría esos datos, que no están dañados.", tone = Tone.Warning) }
         }
         if (damaged.isNotEmpty()) {
             item { SectionHeader(if (restorable) "Si no tienes respaldo" else "Seguir sin ${damaged.single().label}") }
             item { SupportingText("Solo empieza de cero lo que está dañado. El resto se queda como está.") }
-            item { SecondaryAction(if (damaged.size == 1) "Seguir sin ${damaged.single().label}" else "Seguir sin estos ${damaged.size} datos", onReview, enabled = !ui.busy) }
+            item { SecondaryAction(if (damaged.size == 1) "Seguir sin ${damaged.single().label}" else "Seguir sin estas ${damaged.size} partes", onReview, enabled = !ui.busy) }
             item { SupportingText("Antes de cambiar nada se guarda una copia de cada archivo dañado en $folder. Si no se puede guardar, no se cambia nada.", small = true) }
         }
         ui.copies?.let { item { Banner(it.summary(), tone = Tone.Success) } }
@@ -110,7 +110,7 @@ private fun SetAsideDialog(parts: List<DataPart>, folder: String, onCancel: () -
 fun UnreadableInReview(device: DeviceSnapshot, folder: String) {
     val damaged = device.parts(ReadProblem.DAMAGED) - DataPart.SYNC
     val inTheWay = device.blocking
-    if (inTheWay.isNotEmpty()) Banner("${cannotRead(inTheWay)}, y no es por un daño. Un respaldo lo reemplazaría, así que por ahora no se puede restaurar. Mira en Ajustes → Recuperar datos.", tone = Tone.Error)
+    if (inTheWay.isNotEmpty()) Banner("${cannotRead(inTheWay)}, y no es por un daño. Un respaldo reemplazaría esos datos, así que por ahora no se puede restaurar. En Ajustes → Recuperar datos puedes ver qué hacer.", tone = Tone.Error)
     else if (damaged.isNotEmpty()) Banner("${cannotRead(damaged)}. Antes de reemplazar nada se guarda una copia del archivo dañado en $folder." +
         (if (DataPart.SESSION in damaged) " Si había un entrenamiento a medias, tampoco se puede saber, y se reemplaza igual." else ""), tone = Tone.Warning)
 }
