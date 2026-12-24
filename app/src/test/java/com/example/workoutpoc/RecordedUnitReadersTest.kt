@@ -132,6 +132,15 @@ class RecordedUnitReadersTest {
         val volume = result(ExpectedDirection.INCREASE, 1325, ChartMetric.VOLUME, 12)
         assertEquals(Outcome.FAVORABLE, volume.outcome)
         assertTrue(volume.detail, volume.detail.contains("Base 600 kg") && volume.detail.contains("observado 1590 lb"))
+        // Rounded to the step of the equipment it is still the same load, and so is the volume done with it.
+        for (metric in listOf(ChartMetric.TOP_LOAD, ChartMetric.VOLUME)) {
+            assertEquals(Outcome.INCONCLUSIVE, result(ExpectedDirection.INCREASE, 1300, metric).outcome)
+            assertEquals(Outcome.UNFAVORABLE, result(ExpectedDirection.DECREASE, 1300, metric).outcome)
+            assertEquals(Outcome.FAVORABLE, result(ExpectedDirection.INCREASE, 1350, metric).outcome)
+        }
+        assertEquals("a repetition less", Outcome.UNFAVORABLE, result(ExpectedDirection.INCREASE, 1300, ChartMetric.VOLUME, 9).outcome)
+        val light = listOf(session("base", 0, listOf(done(0, 100, 10))), session("later", 7, listOf(done(0, 200, 10, lb))))
+        assertEquals("10 kg, then 20 lb", Outcome.FAVORABLE, evaluate(Expectation("e", "i", "press", "Prensa", ChartMetric.TOP_LOAD, ExpectedDirection.MAINTAIN, 14, t0 + day), light, WeekAnnotations(), t0 + 30 * day).outcome)
     }
 
     // --- Proposal review

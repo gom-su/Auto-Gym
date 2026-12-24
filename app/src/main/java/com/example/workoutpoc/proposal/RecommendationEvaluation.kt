@@ -1,6 +1,7 @@
 package com.example.workoutpoc.proposal
 
 import com.example.workoutpoc.catalog.ChartMetric
+import com.example.workoutpoc.catalog.Exposure
 import com.example.workoutpoc.catalog.ExposureGroup
 import com.example.workoutpoc.catalog.exposures
 import com.example.workoutpoc.domain.WeightUnit
@@ -50,7 +51,7 @@ fun evaluate(e: Expectation, sessions: List<WorkoutState>, annotations: WeekAnno
     val format = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
     val end = e.startMillis + e.windowDays * 86_400_000L
     val groups = exposures(e.exerciseId, sessions)
-    fun value(ex: com.example.workoutpoc.catalog.Exposure): Double? = if (ex.workSets == 0) null else when (e.metric) {
+    fun value(ex: Exposure): Double? = if (ex.workSets == 0) null else when (e.metric) {
         ChartMetric.TOP_LOAD -> ex.topLoadTenths?.div(10.0)
         ChartMetric.TOTAL_REPS -> ex.totalReps.toDouble()
         ChartMetric.VOLUME -> ex.volumeTenths / 10.0
@@ -78,11 +79,12 @@ fun evaluate(e: Expectation, sessions: List<WorkoutState>, annotations: WeekAnno
     if (baseline == null) return EvaluationResult(Outcome.INCONCLUSIVE, false, null, observed, "$window No hay una exposición anterior comparable como base.")
     if (observed == null) return EvaluationResult(Outcome.INCONCLUSIVE, false, baseline, null, "$window No hubo exposiciones comparables (sin descargas) en la ventana.")
     val old = real(before.first, baseline); val new = real(after.first, observed)
-    // The plates of one unit never match the other exactly, so the same weight in both is neither more nor less.
-    val change = if (switched && e.metric != ChartMetric.TOTAL_REPS && sameWeight(old, new)) 0 else new.compareTo(old)
+    // A load converted and rounded to the other unit is neither more nor less, nor is the volume done with it.
+    fun top(pair: Pair<ExposureGroup, Exposure>) = kilograms((pair.second.topLoadTenths ?: 0) / 10.0, pair.first.unit == WeightUnit.LB)
+    val change = if (switched && e.metric != ChartMetric.TOTAL_REPS && sameWeight(old, new, roundingShare(maxOf(top(before), top(after)), after.first.unit == WeightUnit.LB))) 0 else new.compareTo(old)
     val outcome = when (e.direction) {
         ExpectedDirection.INCREASE -> if (change > 0) Outcome.FAVORABLE else if (change < 0) Outcome.UNFAVORABLE else Outcome.INCONCLUSIVE
-        ExpectedDirection.MAINTAIN -> if (new >= old * (1 - MAINTAIN_TOLERANCE)) Outcome.FAVORABLE else Outcome.UNFAVORABLE
+        ExpectedDirection.MAINTAIN -> if (change >= 0 || new >= old * (1 - MAINTAIN_TOLERANCE)) Outcome.FAVORABLE else Outcome.UNFAVORABLE
         ExpectedDirection.DECREASE -> if (change < 0) Outcome.FAVORABLE else Outcome.UNFAVORABLE
     }
     return EvaluationResult(outcome, false, baseline, observed, "$window $compared")

@@ -70,6 +70,17 @@ Correcting a set to kg or lb saves that unit as the exercise's preference in the
 
 The size of the load is still checked. For a change between kg and lb with the same basis, preferred or not, the heaviest work loads are compared by exact conversion (1 lb = 0.45359237 kg), so 60 kg → 200 lb is an increase of 51 %. The message gives each load in its own unit. The changes explained below compare the real weight too, so one without a reason is flagged when it goes up or down, as within a unit.
 
+**The same weight.** A converted load is rounded to the step of the equipment, so it is never exact. When the unit changes, a difference is only rounding, and nothing goes up or down, if it is at most **half the usual step** of the unit the load passes to: 2.5 lb, or 1.25 kg. In a light load that would be a real change, so it is never more than 10 % of the larger of the two loads; in a heavy one it is never less than 1 %.
+
+| Same weight | Goes up | Goes down |
+| --- | --- | --- |
+| 60 kg → 130 lb (−1.7 %) | 60 kg → 135 lb (+2.1 %) | 60 kg → 125 lb (−5.5 %) |
+| 10 kg → 20 lb (−9.3 %) | 10 kg → 25 lb (+13 %) | 3 kg → 5 lb (−24 %) |
+| 135 lb → 60 kg (−2.0 %) | 135 lb → 62.5 kg (+2.1 %) | 135 lb → 57.5 kg (−6.1 %) |
+
+- The explained changes, the direction, the percentage shown and **Evaluación posterior** use this margin. The limit of load increase does not: it checks the exact percentage.
+- Rounding does not add up over the weeks. Within one unit every difference counts, and going back to the first unit with the usual steps returns to the same load.
+
 **A copied number.** 60 kg → 60 lb is almost surely a mistake: 60 lb are 27 kg. It has its own warning, "Pasa de 60 kg a 60 lb, que son 27 kg: parece que se copió el número sin convertirlo", also when the agent gave a reason, because reasons are matched by the exercise's name and may be about something else.
 
 - **Which numbers:** a work load whose number is within 10 % of one of the base week in the other unit, with the same basis. That leaves room for a step of progress or a small cut on top of the copied number. A converted number is 2.2 times larger or smaller, so it is never close.
@@ -97,7 +108,7 @@ Two layers describe the same comparison:
 | Direction | When |
 | --- | --- |
 | **Sube** / **Baja** | The load goes up or down (same basis; between kg and lb, the real weight and not the number). With the same load: more or fewer sets or reps, or a lower or higher RIR (closer to failure is more effort). |
-| **Se ajusta** | Values that move in opposite directions, or have none: rest, approach sets, another basis, or the same weight in the other unit (kg and lb less than 1 % apart, because the plates never match exactly). |
+| **Se ajusta** | Values that move in opposite directions, or have none: rest, approach sets, another basis, or [the same weight in the other unit](#kg-and-lb). |
 | **Se cambia** | A removed exercise is replaced at the same day and position by a new one. |
 | **Nuevo** / **Sale** | The remaining additions and removals. |
 
@@ -117,7 +128,7 @@ On an **approved** proposal, **Evaluación posterior** records what the recommen
 
 The window starts at the decision time; expectations cannot be added to pending or rejected proposals.
 
-Each expectation is evaluated against data recorded on the device. The **baseline** is the latest exposure before the decision; the **observation** is the latest exposure inside the window. Both must be in the same unit and basis group and outside deload weeks; kg and lb with the same basis are compared by their real weight, and the text gives each in its own unit.
+Each expectation is evaluated against data recorded on the device. The **baseline** is the latest exposure before the decision; the **observation** is the latest exposure inside the window. Both must be in the same unit and basis group and outside deload weeks; kg and lb with the same basis are compared by their real weight, with the [margin for rounding](#kg-and-lb) (for volume, the share it is of the top load), and the text gives each in its own unit.
 
 | Outcome | When |
 | --- | --- |

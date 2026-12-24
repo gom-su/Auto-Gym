@@ -80,6 +80,68 @@ class LoadDropTest {
         }
     }
 
+    /** What [kilos] are in pounds. */
+    private fun pounds(kilos: Double) = kilos / 0.45359237
+    private fun sign(from: PrescribedLoad, to: PrescribedLoad) = UnitSwitch(from, to).sign
+
+    @Test fun `a load converted and rounded to the step of the equipment is the same weight`() = runTest {
+        for ((from, to) in listOf(load(60.0, KG) to load(130.0, LB), load(10.0, KG, PER_HAND) to load(20.0, LB, PER_HAND), load(7.5, KG, PER_SIDE) to load(17.5, LB, PER_SIDE),
+            load(135.0, LB) to load(60.0, KG), load(130.0, LB) to load(60.0, KG), load(20.0, LB, PER_HAND) to load(10.0, KG, PER_HAND))) {
+            val review = review(listOf(from), listOf(to)); val change = review.changes.single()
+            assertEquals("$from → $to", emptyList<ExplainedChange>(), review.explanations)
+            assertTrue("$from → $to", review.issues.none { it.code == "UNEXPLAINED_CHANGE" })
+            assertEquals("$from → $to", Direction.ADJUST, change.direction)
+            assertNull("$from → $to", change.realPercent); assertTrue("$from → $to", change.onlyUnit)
+        }
+        for ((from, to, way) in listOf(Triple(load(60.0, KG), load(135.0, LB), Direction.UP), Triple(load(60.0, KG), load(125.0, LB), Direction.DOWN),
+            Triple(load(10.0, KG), load(25.0, LB), Direction.UP), Triple(load(3.0, KG), load(5.0, LB), Direction.DOWN), Triple(load(5.0, LB), load(3.0, KG), Direction.UP),
+            Triple(load(135.0, LB), load(62.5, KG), Direction.UP), Triple(load(135.0, LB), load(57.5, KG), Direction.DOWN), Triple(load(25.0, LB), load(10.0, KG), Direction.DOWN))) {
+            val review = review(listOf(from), listOf(to)); val change = review.changes.single()
+            assertEquals("$from → $to", way, change.direction)
+            assertEquals("$from → $to", way == Direction.UP, change.realPercent!! > 0)
+            assertTrue("$from → $to", review.issues.any { it.code == "UNEXPLAINED_CHANGE" })
+        }
+    }
+
+    @Test fun `the margin ends at half a step, with 10 percent at most and 1 percent at least`() {
+        for (side in listOf(-1, 1)) {
+            // Half a step: 2.5 lb when passing to lb, 1.25 kg when passing to kg.
+            assertEquals(0, sign(load(60.0, KG), load(pounds(60.0) + side * 2.5, LB)))
+            assertEquals(side, sign(load(60.0, KG), load(pounds(60.0) + side * 2.51, LB)))
+            assertEquals(0, sign(load(pounds(60.0), LB), load(60.0 + side * 1.25, KG)))
+            assertEquals(side, sign(load(pounds(60.0), LB), load(60.0 + side * 1.26, KG)))
+        }
+        // Light loads: 10 % of the larger one.
+        assertEquals(0, sign(load(5.0, KG), load(pounds(4.5), LB))); assertEquals(-1, sign(load(5.0, KG), load(pounds(4.49), LB)))
+        assertEquals(0, sign(load(pounds(4.5), LB), load(5.0, KG))); assertEquals(1, sign(load(pounds(4.49), LB), load(5.0, KG)))
+        // Heavy ones: 1 %, more than half a step.
+        assertEquals(0, sign(load(200.0, KG), load(pounds(198.0), LB))); assertEquals(-1, sign(load(200.0, KG), load(pounds(197.9), LB)))
+        assertEquals(0, sign(load(pounds(198.0), LB), load(200.0, KG))); assertEquals(1, sign(load(pounds(197.9), LB), load(200.0, KG)))
+        assertEquals(1, sign(load(0.0, KG), load(2.5, LB))); assertEquals(0, sign(load(0.0, KG), load(0.0, LB)))
+    }
+
+    @Test fun `the limit of load increase keeps its exact percentage`() {
+        // 24 lb are 10.9 kg: rounding for the review, 9 % for the limit.
+        assertEquals(0, sign(load(10.0, KG), load(24.0, LB)))
+        assertEquals(listOf("LOAD_INCREASE"), rules(kg(10.0), lb(24.0), RuleSettings(maxLoadIncreasePercent = 5)).map { it.code })
+        assertEquals(emptyList<String>(), rules(kg(10.0), lb(24.0)).map { it.code })
+    }
+
+    @Test fun `what rounding leaves out does not add up over the weeks`() = runTest {
+        // After the change of unit every week is compared in lb, to the exact number.
+        assertEquals(emptyList<ExplainedChange>(), review(kg(60.0), lb(130.0)).explanations)
+        assertEquals(ChangeKind.REDUCTION, review(lb(130.0), lb(129.0)).explanations.single().kind)
+        // Also in a week where a lighter set is still in kg, or comes back to it.
+        assertEquals(ChangeKind.REDUCTION, review(lb(130.0, 130.0), lb(129.0) + kg(40.0)).explanations.single().kind)
+        assertEquals(ChangeKind.INCREASE, review(kg(60.0) + lb(90.0), kg(60.5, 60.5)).explanations.single().kind)
+        // Going back and forth with the usual steps returns to the same load and to no other, up to where 1 % is the margin.
+        for (n in 2..44) {
+            val start = n * 2.5
+            for (p in 1..60) if (sign(load(start, KG), load(p * 5.0, LB)) == 0)
+                assertEquals("$start kg, ${p * 5} lb", emptyList<Double>(), (1..60).map { it * 2.5 }.filter { it != start && sign(load(p * 5.0, LB), load(it, KG)) == 0 })
+        }
+    }
+
     @Test fun `another basis, a machine setting and body weight are not compared`() = runTest {
         for (to in listOf(load(60.0, LB, PER_SIDE), load(60.0, LoadUnit.MACHINE_SETTING, LoadBasis.MACHINE_SETTING), load(60.0, LoadUnit.BODYWEIGHT, LoadBasis.BODYWEIGHT))) {
             for ((from, next) in listOf(load(60.0, KG) to to, to to load(60.0, KG))) {

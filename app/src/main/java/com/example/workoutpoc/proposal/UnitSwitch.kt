@@ -4,11 +4,16 @@ import com.example.workoutpoc.planning.LoadBasis
 import com.example.workoutpoc.planning.LoadUnit
 import com.example.workoutpoc.planning.PrescribedLoad
 import kotlin.math.abs
+import kotlin.math.max
 
 /** Exact, by the definition of the pound. */
 private const val KG_PER_LB = 0.45359237
-/** Closer than this, two loads are the same weight in each unit: the plates in lb never add up to a load in kg exactly. */
-private const val SAME_WEIGHT = 0.01
+/** Half the usual step of the equipment in each unit, 5 lb and 2.5 kg: what rounding can move a load that was converted right. */
+private const val HALF_STEP_LB = 2.5
+private const val HALF_STEP_KG = 1.25
+/** Two loads this near are always the same weight, and in a light one no more than the second share is rounding. */
+private const val MIN_ROUNDING = 0.01
+private const val MAX_ROUNDING = 0.10
 /**
  * A number this near the one in the other unit was copied, maybe with a step of progress or a small cut on top. Converted,
  * it would be 2.2 times larger or smaller, so nothing in between is close to this limit.
@@ -17,7 +22,11 @@ private const val SAME_NUMBER = 0.10
 private val WEIGHTS = setOf(LoadUnit.KG, LoadUnit.LB)
 
 internal fun kilograms(value: Double, pounds: Boolean) = if (pounds) value * KG_PER_LB else value
-internal fun sameWeight(from: Double, to: Double) = abs(to - from) <= from * SAME_WEIGHT
+/** The share of a load, given in kilograms, that rounding to the unit it passes to explains. */
+internal fun roundingShare(load: Double, toPounds: Boolean) =
+    if (load <= 0) MIN_ROUNDING else (kilograms(if (toPounds) HALF_STEP_LB else HALF_STEP_KG, toPounds) / load).coerceIn(MIN_ROUNDING, MAX_ROUNDING)
+/** Measured on the larger one, so a conversion that is right one way is right the other way too. */
+internal fun sameWeight(from: Double, to: Double, share: Double) = abs(to - from) <= max(from, to) * share + 1e-9
 internal val PrescribedLoad.kilograms get() = kilograms(value, unit == LoadUnit.LB)
 
 /** Heaviest load in each unit and basis. */
@@ -31,8 +40,9 @@ internal fun topLoads(loads: List<PrescribedLoad?>): TopLoads =
  */
 internal class UnitSwitch(val from: PrescribedLoad, val to: PrescribedLoad) {
     val increasePercent get() = (to.kilograms - from.kilograms) * 100 / from.kilograms
-    /** 1 when the real weight goes up, -1 when it goes down, 0 when it is the same weight in the other unit. */
-    val sign get() = if (sameWeight(from.kilograms, to.kilograms)) 0 else to.kilograms.compareTo(from.kilograms)
+    /** 1 when the real weight goes up, -1 when it goes down, 0 when it is the same weight in the other unit. In one unit nothing is rounded. */
+    val sign get() = if (from.unit != to.unit && sameWeight(from.kilograms, to.kilograms, roundingShare(max(from.kilograms, to.kilograms), to.unit == LoadUnit.LB))) 0
+        else to.kilograms.compareTo(from.kilograms)
     /** What [to] weighs in the unit of [from], and the other way round. */
     val toInOldUnit get() = if (from.unit == LoadUnit.LB) to.kilograms / KG_PER_LB else to.kilograms
     val fromInNewUnit get() = if (to.unit == LoadUnit.LB) from.kilograms / KG_PER_LB else from.kilograms

@@ -91,7 +91,7 @@ object WeekChanges {
                 }
                 out += WeekChange(direction, ex.exerciseId, ex.name, day.id, day.name, ex.id, values, swapped?.name,
                     (old ?: swapped)?.let(::setLines).orEmpty(),
-                    realPercent = old?.let { unitSwitches(topWorkLoads(it), topWorkLoads(ex)).singleOrNull() }?.takeIf { it.sign != 0 && it.from.value > 0 }?.increasePercent?.roundToInt(),
+                    realPercent = old?.let { unitSwitches(topWorkLoads(it), topWorkLoads(ex)).singleOrNull() }?.takeIf { it.sign != 0 && it.from.value > 0 }?.increasePercent?.roundToInt()?.takeIf { it != 0 },
                     unitNote = preferredUnits[ex.exerciseId]?.takeIf { old != null && it == switchedUnit(topWorkLoads(old), topWorkLoads(ex)) }
                         ?.let { "En ${unitText(it, LoadBasis.TOTAL)}, la unidad que usas en este ejercicio." })
             }
