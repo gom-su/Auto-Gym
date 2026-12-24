@@ -96,8 +96,8 @@ class ProposalRepository(
     /** Replaces the whole store with a restored backup (see docs/FULL_BACKUP.md). The serializer validates it. */
     suspend fun replaceAll(state: ProposalState) = mutex.withLock { replaceAllLocked(state) }
     private suspend fun replaceAllLocked(state: ProposalState) { ProposalStateSerializer.validate(state); mutableState.value = store.updateData { state } }
-    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex,
-        { it.copy(proposals = store.data.first()) }, { replaceAllLocked(it.proposals) })
+    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex, { it.copy(proposals = store.data.first()) }, store,
+        reload = { mutableState.value = store.data.first() }) { replaceAllLocked(it.proposals) }
 
     /** Returns the total of removed decisions and their expectations. */
     suspend fun removeProgram(programId: String): Int = mutex.withLock {

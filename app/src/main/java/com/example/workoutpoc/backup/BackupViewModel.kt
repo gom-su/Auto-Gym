@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.data.DataPart
 import com.example.workoutpoc.workoutApp
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,7 +13,9 @@ import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 
 /** The selected backup and the current device are immutable until a new review is requested. */
-data class BackupReview(val backup: Backup, val current: BackupData)
+data class BackupReview(val backup: Backup, val device: DeviceSnapshot) {
+    val current: BackupData get() = device.data
+}
 data class BackupUiState(val busy: Boolean = false, val message: String? = null, val review: BackupReview? = null,
                          val restoreGeneration: Int = 0)
 
@@ -69,7 +72,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     output.toByteArray()
                 } ?: throw java.io.IOException("No input stream")
-                BackupReview(BackupCodec.decodeBytes(bytes), app.backups.snapshot())
+                BackupReview(BackupCodec.decodeBytes(bytes), app.backups.inspect())
             }
             mutableUi.value = mutableUi.value.copy(review = review)
         }
@@ -80,9 +83,11 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     fun confirmRestore() {
         val review = ui.value.review ?: return
         runOperation {
-            if (!app.copyGuard.allows(CopiedAction.Restore)) throw BackupException("No se restauró nada. Tus datos siguen como estaban.")
-            withContext(Dispatchers.IO) { app.backups.restore(review.backup.data, review.current) }
-            mutableUi.value = mutableUi.value.copy(review = null, message = "Respaldo restaurado correctamente.",
+            // With something damaged no full copy can be made: the restore itself keeps the damaged file and what is fine.
+            if ((review.device.unreadable - DataPart.SYNC).isEmpty() && !app.copyGuard.allows(CopiedAction.Restore))
+                throw BackupException("No se restauró nada. Tus datos siguen como estaban.")
+            val copies = withContext(Dispatchers.IO) { app.backups.restore(review.backup.data, review.device) }
+            mutableUi.value = mutableUi.value.copy(review = null, message = listOfNotNull("Respaldo restaurado correctamente.", copies?.summary()).joinToString(" "),
                 restoreGeneration = ui.value.restoreGeneration + 1)
         }
     }

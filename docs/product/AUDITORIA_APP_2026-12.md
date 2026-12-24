@@ -78,6 +78,7 @@ Las rutas de código parten de `app/src/main/java/com/example/workoutpoc/`.
 - **Por qué importa.** Es poco probable, porque la app escribe con cuidado. Pero, si pasa, el respaldo no sirve justo cuando lo necesitas.
 - **Propuesta.** Una pantalla de rescate que diga qué está dañado y qué sigue bien. Que guarde una copia del archivo dañado y permita restaurar encima. Y nunca mostrar «Aún no hay programa» cuando la lectura falló.
 - **Esfuerzo:** mediano. **Prioridad:** alta.
+- **Estado (2026-12-23).** Resuelto. La app dice qué parte no se puede leer y el resto se sigue usando. **Recuperar datos** permite restaurar un respaldo encima o seguir solo sin lo dañado, siempre con una copia del archivo antes. Un archivo de una versión más nueva o un fallo de lectura pasajero no se tratan como daño. Ver [respaldo completo](../FULL_BACKUP.md#when-a-local-file-cannot-be-read).
 
 #### 5. El respaldo automático puede hacerte restaurar una copia vieja
 

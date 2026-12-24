@@ -10,7 +10,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.datastore.core.CorruptionException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.workoutpoc.ui.AppIcons
 import com.example.workoutpoc.ui.QuietAction
@@ -47,7 +46,8 @@ internal class CopyGuard(private val log: (String, Exception) -> Unit = { _, _ -
         catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             log("No se pudo copiar antes de ${action.before}", e)
-            if (e is CorruptionException || e is BackupException) "Hay datos guardados que la app no puede leer." else "Revisa si queda espacio en el teléfono."
+            // Its message says which data cannot be read, and where to see what to do about it.
+            (e as? BackupException)?.message ?: "Revisa si queda espacio en el teléfono."
         }
         val waiting = CompletableDeferred<Boolean>().also { answer = it }
         mutableFailed.value = FailedCopy(action, hint)

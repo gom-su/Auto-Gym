@@ -1,5 +1,6 @@
 package com.example.workoutpoc.catalog
 
+import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.ui.*
 import com.example.workoutpoc.ui.theme.AppTheme
 import com.example.workoutpoc.ui.theme.Spacing
@@ -51,7 +52,7 @@ class StagnationViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             try { block() }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo calcular el análisis. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo calcular el análisis. Tus datos se conservan. Reintenta.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
         }
     }

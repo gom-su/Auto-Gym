@@ -18,7 +18,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 /** Screens opened over the tabs. The bottom bar is hidden while one is open; Back closes it. */
-enum class Destination { Session, Settings, Plans, Proposals, Questions, Exchange, Migration, Stagnation, Backup, Generate }
+enum class Destination { Session, Settings, Plans, Proposals, Questions, Exchange, Migration, Stagnation, Backup, Generate, Rescue }
 
 /** What the Progreso tab shows; switched with the tabs pinned under its top bar. */
 enum class ProgressSection(val label: String, val icon: ImageVector) {
@@ -76,6 +76,7 @@ val Destination.title: String get() = when (this) {
     Destination.Stagnation -> "Señales de estancamiento"
     Destination.Backup -> "Respaldo completo"
     Destination.Generate -> "Generar siguiente semana"
+    Destination.Rescue -> "Recuperar datos"
 }
 
 @Composable

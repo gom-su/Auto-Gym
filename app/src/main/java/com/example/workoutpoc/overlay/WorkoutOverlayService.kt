@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.example.workoutpoc.data.UnreadableDataException
 import com.example.workoutpoc.domain.Phase
 import com.example.workoutpoc.domain.inProgress
 import com.example.workoutpoc.notification.WorkoutNotificationManager
@@ -49,9 +50,13 @@ class WorkoutOverlayService : Service() {
             ContextCompat.RECEIVER_NOT_EXPORTED)
         scope.launch {
             workoutApp.safely {
-                workoutApp.repository.restore()
-                workoutApp.catalog.restore()
-                workoutApp.repository.state.collect { state ->
+                val repository = workoutApp.repository
+                repository.restoreReadable()
+                // Without the session there is nothing to control; the app says so when it is opened.
+                if (!repository.ready.value) { finishService(repository.state.value); return@safely }
+                // It only adds names: a damaged one must not take the controls away.
+                try { workoutApp.catalog.restore() } catch (_: UnreadableDataException) { }
+                repository.state.collect { state ->
                     notifications.update(state)
                     restHaptics.update(state)
                     overlay.render(state)

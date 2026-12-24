@@ -3,6 +3,9 @@ package com.example.workoutpoc.home
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.data.DataPart
+import com.example.workoutpoc.data.UnreadableDataException
+import com.example.workoutpoc.data.unreadableData
 import com.example.workoutpoc.domain.WorkoutEditException
 import com.example.workoutpoc.domain.inProgress
 import com.example.workoutpoc.exchange.ExchangeType
@@ -33,12 +36,21 @@ data class HomeUiState(
     /** Whole days since the latest body measurement; null when there is none. */
     val daysSinceMeasurement: Int? = null,
     val failed: Boolean = false,
+    /** Parts that could not be read. What needs them is left out above, and must not be shown as "none". */
+    val unread: Set<DataPart> = emptySet(),
     /** An action of Hoy is being written. */
     val busy: Boolean = false,
     /** Result of the last action; [canUndo] while it can still be taken back. */
     val message: String? = null,
     val canUndo: Boolean = false
-)
+) {
+    /** What is missing to know the program and its next day. */
+    val summaryNeeds: List<DataPart> get() = (unread intersect SUMMARY_PARTS).sorted()
+
+    companion object {
+        val SUMMARY_PARTS = setOf(DataPart.PROGRAMS, DataPart.PLAN_OUTLINES, DataPart.SESSION, DataPart.HISTORY, DataPart.WEEK_ANNOTATIONS)
+    }
+}
 
 /**
  * Everything on Hoy is derived from the other stores. It writes only what the user declares about a planned day without
@@ -128,7 +140,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 if (app.repository.state.value.phase.inProgress) done("Termina primero la sesión en curso. No se guardó nada.") else block()
             } catch (e: CancellationException) { throw e }
             catch (e: WorkoutEditException) { done(e.message ?: "Revisa los datos.") }
-            catch (_: Exception) { done("No se pudo guardar. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { done(e.unreadableData()?.message ?: "No se pudo guardar. Tus datos se conservan. Reintenta.") }
             job?.cancel()
             load()
             mutableUi.value = mutableUi.value.copy(busy = false)
@@ -137,8 +149,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun load() {
         try {
-            app.programs.restore(); app.outlines.restore(); app.repository.restore(); app.weekAnnotations.restore()
-            app.exchanges.restore(); app.proposals.restore(); app.planningAnswers.restore(); app.catalog.restore(); app.measurements.restore()
+            val unread = mutableSetOf<DataPart>()
+            // Each part on its own: one that cannot be read hides only what depends on it.
+            for (restore in listOf<suspend () -> Unit>(app.programs::restore, app.outlines::restore, app.weekAnnotations::restore, app.exchanges::restore,
+                app.proposals::restore, app.planningAnswers::restore, app.catalog::restore, app.measurements::restore))
+                try { restore() } catch (e: UnreadableDataException) { unread += e.part }
+            app.repository.restoreReadable()
+            unread += app.health.problems.value.keys intersect setOf(DataPart.SESSION, DataPart.HISTORY)
+            fun read(vararg parts: DataPart) = parts.none { it in unread }
             val sessions = (app.repository.archived.value.sessions + app.repository.state.value).distinctBy { it.sessionId }
             val annotations = app.weekAnnotations.annotations.value
             val decisions = app.proposals.state.value.decisions
@@ -150,9 +168,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             val questions = PlanningQuestions.open(PlanningQuestions.questions(app.catalog.catalog.value), app.planningAnswers.answers.value)
             val now = System.currentTimeMillis()
             val latest = app.measurements.log.value.measurements.maxOfOrNull { it.measuredAtMillis }
-            mutableUi.value = mutableUi.value.copy(ready = true, failed = false,
-                summary = HomePlanner.summary(app.programs.library.value.programs, active, sessions, annotations, approvedAt),
-                pendingProposals = pending, openQuestions = questions.size, progress = goalProgress(sessions, annotations.goals, now),
+            mutableUi.value = mutableUi.value.copy(ready = true, failed = false, unread = unread,
+                summary = if (unread.any { it in HomeUiState.SUMMARY_PARTS }) null
+                    else HomePlanner.summary(app.programs.library.value.programs, active, sessions, annotations, approvedAt)
+                        // Without the approvals, a week planned again after a repeat would look outdated.
+                        .let { if (read(DataPart.PROPOSALS)) it else it.copy(outdated = null) },
+                pendingProposals = if (read(DataPart.EXCHANGES, DataPart.PROPOSALS)) pending else 0,
+                openQuestions = if (read(DataPart.EXERCISES, DataPart.PLANNING_ANSWERS)) questions.size else 0,
+                progress = if (read(DataPart.SESSION, DataPart.HISTORY, DataPart.WEEK_ANNOTATIONS)) goalProgress(sessions, annotations.goals, now) else null,
                 daysSinceMeasurement = latest?.let { ((now - it) / 86_400_000L).toInt().coerceAtLeast(0) })
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { mutableUi.value = mutableUi.value.copy(ready = true, failed = true) }

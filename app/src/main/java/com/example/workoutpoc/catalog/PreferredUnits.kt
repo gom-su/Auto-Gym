@@ -46,13 +46,15 @@ enum class UnitEdit { REJECTED, SAVED, SAVED_WITHOUT_PREFERENCE }
  * the screen closes, so a stored correction does not lose its preference. A failure to remember it never undoes the edit.
  */
 suspend fun WorkoutApplication.editRememberingUnits(read: () -> WorkoutState?, edit: suspend () -> Boolean): UnitEdit = withContext(NonCancellable) {
-    repository.restore()
+    // The edit fails by itself when the document it needs cannot be read; the other one is not its business.
+    repository.restoreReadable()
     val before = read()
     if (!edit()) return@withContext UnitEdit.REJECTED
     val after = read()
-    if (before == null || after == null) return@withContext UnitEdit.SAVED
+    if (before == null || after == null || correctedUnits(before, after).isEmpty()) return@withContext UnitEdit.SAVED
     try {
-        programs.restore()
+        // Whether the exercise was trained again later takes every session.
+        repository.restore(); programs.restore()
         catalog.rememberCorrectedUnits(before, after, programs.library.value.programs,
             (repository.archived.value.sessions + repository.state.value).distinctBy { it.sessionId })
         UnitEdit.SAVED

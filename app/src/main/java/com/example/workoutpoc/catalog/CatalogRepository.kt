@@ -39,8 +39,8 @@ class CatalogRepository(private val store: DataStore<ExerciseCatalog>) {
     /** Replaces the whole store with a restored backup (see docs/FULL_BACKUP.md). The serializer validates it. */
     suspend fun replaceAll(catalog: ExerciseCatalog) = mutex.withLock { replaceAllLocked(catalog) }
     private suspend fun replaceAllLocked(catalog: ExerciseCatalog) { CatalogCodec.validate(catalog); mutableCatalog.value = store.updateData { catalog } }
-    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex,
-        { it.copy(exercises = store.data.first()) }, { replaceAllLocked(it.exercises) })
+    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex, { it.copy(exercises = store.data.first()) }, store,
+        reload = { mutableCatalog.value = store.data.first() }) { replaceAllLocked(it.exercises) }
 
     /**
      * Registers every referenced exercise ID that is not yet catalogued, using the name it was referenced with.

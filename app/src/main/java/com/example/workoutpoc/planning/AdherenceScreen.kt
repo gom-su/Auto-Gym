@@ -1,5 +1,6 @@
 package com.example.workoutpoc.planning
 
+import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.ui.*
 import com.example.workoutpoc.ui.theme.AppTheme
 import com.example.workoutpoc.ui.theme.Spacing
@@ -61,7 +62,7 @@ class AdherenceViewModel(application: Application) : AndroidViewModel(applicatio
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: IllegalArgumentException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo leer o guardar. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo leer o guardar. Tus datos se conservan. Reintenta.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
         }
     }

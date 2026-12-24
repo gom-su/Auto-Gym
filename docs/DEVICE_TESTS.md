@@ -27,6 +27,7 @@ For each failed class, the `failures-<shard>` artifact (7 days) has the output, 
 
 - [`scripts/device_tests.py`](../scripts/device_tests.py) finds the classes in the sources, so a new one needs no registration. It splits them by the seconds in `scripts/device_test_seconds.json`; a class missing there still runs. When the shards drift apart, copy the JSON at the end of the **Results** log to that file.
 - Each class starts by removing the app and emptying Downloads. No test is retried: one that fails sometimes shows as failed. Only the download of the emulator is.
+- The instrumentation runner is `ColdStartRunner`. It only acts for `DamagedFileDeviceTest`, whose files must be there before the application starts.
 - `ExchangeFreshInstallTest` runs too, right after `ExchangeDeviceTest`, with the file that class exports and in an app with its own ID.
 - The emulator is the API 36 one with Google APIs, as here, with animations off. It runs in English and in UTC.
 - It has no access to secrets, and a pull request from a fork gets a read-only token.

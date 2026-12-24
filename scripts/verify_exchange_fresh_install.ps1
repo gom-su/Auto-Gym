@@ -36,7 +36,7 @@ try {
     if ($LASTEXITCODE) { throw 'Test installation build failed' }
     Invoke-TestAdb install -r app/build/outputs/apk/debug/app-debug.apk
     Invoke-TestAdb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-    $testOutput = Invoke-TestAdb shell am instrument -w -e class com.example.workoutpoc.ExchangeFreshInstallTest -e exchangeExportFile $SourceFileName "$TestApplicationId.test/androidx.test.runner.AndroidJUnitRunner"
+    $testOutput = Invoke-TestAdb shell am instrument -w -e class com.example.workoutpoc.ExchangeFreshInstallTest -e exchangeExportFile $SourceFileName "$TestApplicationId.test/com.example.workoutpoc.ColdStartRunner"
     $testOutput | Set-Content -Encoding utf8 (Join-Path $evidenceDirectory 'instrumentation.txt')
     $testOutput | Write-Output
     if (($testOutput -join "`n") -notmatch 'OK \(1 test\)' -or ($testOutput -join "`n") -match 'FAILURES|INSTRUMENTATION_FAILED') {

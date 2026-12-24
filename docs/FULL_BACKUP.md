@@ -9,7 +9,7 @@ Auto-Gym saves the complete backup by itself, in **Downloads → Auto-Gym**:
 - when a workout ends, or when closing its review archives corrections;
 - before the person deletes a session, a plan with its program, or a body measurement;
 - before an approved week replaces the saved one, which is also how a regenerated week takes effect;
-- before a backup is restored.
+- before a backup is restored, unless something on the device cannot be read ([below](#when-a-local-file-cannot-be-read)).
 
 Nothing is written when the last copy already holds the same data, or when there is no data yet: after a reinstall, an empty copy would be the newest file and the wrong one to restore. The last file is read again for this, so a copy that was deleted or damaged does not count.
 
@@ -43,6 +43,37 @@ With 1,000 recorded sets (550 KiB) a copy takes about 0.7 s on the emulator. It 
 6. After success, repository flows publish the restored values and derived screens refresh as they are reopened. Runtime rest/pause marks are rebased onto the target device using wall time, even if the source and target boot counts coincide; expired rests then reconcile through the normal workout reducer. Records, edit history and prescribed data are preserved. Recording permissions are Android settings and must be granted separately on the target.
 
 The ordinary **Importar** flow continues to handle programs, interchange and Obsidian files. Picking one as a backup explains that it belongs in Importar and replaces nothing.
+
+## When a local file cannot be read
+
+One file that cannot be read blocks neither the rest of the app nor its rescue. `StoreFile` wraps every DataStore and says why a read failed (`ReadProblem`); `DataHealth` keeps which parts are affected, and the start of the app checks them all.
+
+| Problem | How it is told apart | What the app offers |
+| --- | --- | --- |
+| Damaged | The file was read, and it is empty, cut, not JSON or fails its validation | Restore a backup over it, or go on without that part |
+| Written by a newer version | JSON of the right shape with a higher `schemaVersion`, or with fields or values this version does not know | Update the app. It is never overwritten |
+| Not delivered | Any other I/O error. Nothing is known about the content | Try again. It is never overwritten |
+
+`workout.json` has no `schemaVersion`, so only its unknown fields and values give a newer version away. A change of format that an older app cannot read has to raise `schemaVersion` where there is one: otherwise the older app takes it for damage.
+
+**What the person sees.** Each tab starts with a notice that names the part ("No se puede leer la sesión actual") and says that the rest is fine. A screen that would look empty only because of that part says so instead of its empty state; the needs of each screen are in `backup/Rescue.kt`. Hoy and Agente leave out just the pieces that depend on it. What is healthy stays usable, with these limits:
+
+- No day is started while the current session or the history cannot be read: starting one archives the previous one. A session already in progress goes on with a damaged history, and is archived when that can be read again.
+- With damaged preferences, the notification shows nothing on the lock screen, because it is not known whether it was turned off.
+- No copy is made while any part cannot be read, neither by hand nor automatically, and the earlier ones stay. The backup screen says so and leads to the rescue. Before deleting or replacing something, the usual question about the failed copy names the part and says where the rescue is.
+
+**Ajustes → Recuperar datos**, also reachable from the notice, has the two ways out. Both start by keeping a copy of each damaged file, read back after writing it. If a copy fails, nothing is overwritten.
+
+- **With a backup.** The screen names the last automatic copy and its date. It is the normal restore, with its review and its guarantees: it replaces everything, not only the damaged part. What cannot be read is shown as such in the comparison. With a damaged session it cannot be known whether a workout was half done, and the review says so. If a write fails, a damaged file gets its original bytes back. It is refused while another part was written by a newer version or was not delivered. The full copy that precedes other restores cannot be made here, so what is fine is kept in a backup without the damaged parts.
+- **Without a backup.** Only the damaged parts start again from empty, after a confirmation that says what is lost in each. The healthy files are not touched.
+
+The files are in the folder of the automatic copies, which never removes them:
+
+| File | What it is |
+| --- | --- |
+| `auto-gym-ilegible-<part>-<date>-<time>.json` | The damaged file as it was. The one with the pairing keys stays inside the app (`files/rescued`) instead, because it holds secrets |
+| `auto-gym-resto-<date>-<time>.json` | After restoring over damage: a backup of what was fine, with the damaged parts empty |
+| `auto-gym-anterior-<date>-<time>.json` | After going on without a part: the last automatic copy, which still has it. The next ones do not, and their retention only looks at sessions, comments, weeks, plans and measurements |
 
 ## Format v1
 
@@ -93,11 +124,11 @@ Whitespace and object key order do not affect the checksum. Changing a numeric l
 ## Persistence guarantees and limits
 
 - Invalid/truncated JSON, invalid UTF-8, wrong formats, unknown/future backup versions, unknown/missing stores, unknown data fields, checksum mismatches and store validation failures abort before replacement. Future versions ask the user to update the app. No corruption handler resets a file to an empty default.
-- Restore rereads **every current store** before any replacement. A corrupt or future-version current store aborts and stays byte-identical, including when the workout would otherwise reconcile an expired rest.
+- Restore rereads **every current store** before any replacement. A damaged one is replaced only if it was already damaged, with the same bytes, in the reviewed comparison, and after its copy is kept. One written by a newer version, or that could not be read, aborts the restore and stays byte-identical ([above](#when-a-local-file-cannot-be-read)).
 - Export and restore lock all participating repositories. Proposal decisions are locked before their dependencies; the workout lock is taken last and held throughout the transaction, so timer, overlay, notification and in-app workout commands cannot race the session check or restoration.
 - Each DataStore update is an atomic file replacement (temporary file + rename). The write order is proposals, programs, plan outlines, exchanges, measurements, catalog, planning answers, week annotations, migrations, settings, history, then session. The live state is published after history and session writes succeed.
-- If a write throws, attempted stores are restored in reverse order from the preflight snapshot. If the session write fails, its previous history is restored first. Lifecycle cancellation is deferred once replacement starts. Rollback failures are surfaced explicitly and never reported as success or as complete preservation.
-- This is **not a single filesystem transaction across twelve files**: process death, power loss, or a persistent storage failure during restore can interrupt the overall operation. Individual files remain atomic; automatic crash recovery of a multi-file restore is not implemented. Keep the backup and restore again before recording new data if restoration was interrupted. A corrupt local file still requires recovery outside this restore flow.
+- If a write throws, attempted stores are restored in reverse order from the preflight snapshot, and a damaged one from its original bytes. If the session write fails, its previous history is restored first. Lifecycle cancellation is deferred once replacement starts. Rollback failures are surfaced explicitly and never reported as success or as complete preservation.
+- This is **not a single filesystem transaction across twelve files**: process death, power loss, or a persistent storage failure during restore can interrupt the overall operation. Individual files remain atomic; automatic crash recovery of a multi-file restore is not implemented. Keep the backup and restore again before recording new data if restoration was interrupted.
 - Files created through Android document providers cannot be guaranteed atomic by the app: a failed export may leave an incomplete destination. Local stores are untouched, and that incomplete file cannot pass backup validation.
 
 ## Verification
@@ -105,6 +136,8 @@ Whitespace and object key order do not affect the checksum. Changing a numeric l
 `AutomaticCopiesTest` checks the rules of the automatic copies without Android: names and their order, clocks that go back, two installs in one folder, what is kept, no copy without changes, failures, and the files without a date. `AutomaticCopyDeviceTest` checks them on Android's Downloads folder, including restoring the copy made before a deletion through the file picker.
 
 `BackupTest` uses rich synthetic data with edited sets and revisions, cardio, measurement methods, aliases, answers, all plan states, archived exchanges, approvals and expectations. It verifies lossless codec round trips and transfer between two independent sets of empty Okio stores, then reads all twelve files independently. It covers invalid formats/versions/fields/checksums, active sessions, stale confirmation, every corrupt current store, injected mid-restore/session-write failures, lifecycle cancellation and explicit rollback-failure reporting. The manifest guard remains in `OfflinePersistenceTest`.
+
+`DamagedFileTest` damages each store in turn and several at once, over real files (cut, empty, zeroed, not JSON, invalid, written by a newer version, not delivered). It checks what is reported, that healthy files stay byte for byte, both ways out, the rollback with an injected write failure and a copy that fails. `RescueTextTest` covers what the screens say. `DamagedFileDeviceTest` starts the app with a damaged `workout.json` and restores a backup from the system picker; `ColdStartRunner` leaves that file before the application starts.
 
 Run `testDebugUnitTest` and `assembleDebug`. After the tests generate the synthetic `app/build/backup-fixture.json`, run this check on a **disposable emulator** (it uninstalls the selected app twice):
 

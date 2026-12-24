@@ -14,16 +14,10 @@ import java.time.Instant
 
 /** Writes full backups: the one the person exports and the automatic copies. [scope] outlives the screens. */
 internal class BackupExporter(private val context: Context, private val backups: BackupRepository, private val scope: CoroutineScope) {
-    private val copies = AutomaticCopies(copyStorage(context), ::installedApp, backups::snapshot, log = { message, e -> Log.w(TAG, message, e) })
+    private val copies = AutomaticCopies(copyStorage(context), context::installedBackupApp, backups::snapshot, log = { message, e -> Log.w(TAG, message, e) })
     val automatic = copies.status
 
-    suspend fun encode(createdAt: Instant = Instant.now()): String = BackupCodec.encode(backups.snapshot(), createdAt, installedApp())
-
-    private fun installedApp(): BackupApp {
-        @Suppress("DEPRECATION")
-        val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        return BackupApp(info.versionName ?: "desconocida", PackageInfoCompat.getLongVersionCode(info).toInt())
-    }
+    suspend fun encode(createdAt: Instant = Instant.now()): String = BackupCodec.encode(backups.snapshot(), createdAt, context.installedBackupApp())
 
     fun writeDocument(uri: Uri, text: String) {
         val stream = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No output stream")
@@ -49,4 +43,11 @@ internal class BackupExporter(private val context: Context, private val backups:
     suspend fun refreshAutomatic() = withContext(Dispatchers.IO) { copies.refresh() }
 
     private companion object { const val TAG = "AutoGymBackup" }
+}
+
+/** The app version that a backup made now says it comes from. */
+internal fun Context.installedBackupApp(): BackupApp {
+    @Suppress("DEPRECATION")
+    val info = packageManager.getPackageInfo(packageName, 0)
+    return BackupApp(info.versionName ?: "desconocida", PackageInfoCompat.getLongVersionCode(info).toInt())
 }

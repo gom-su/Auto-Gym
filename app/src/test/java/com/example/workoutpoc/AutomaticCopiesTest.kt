@@ -162,6 +162,24 @@ class AutomaticCopiesTest {
         assertEquals(complete, phone.names.first()); assertEquals(6, phone.names.size)
     }
 
+    @Test fun `the copy from before a damaged history was set aside stays`() = runTest {
+        val phone = Install()
+        for (i in 1..12) phone.data = phone.data.with("s$i")
+        phone.copy()
+        val complete = phone.names.single()
+        // While it cannot be read there is no new copy, and the ones there are stay.
+        phone.failSnapshot = true
+        repeat(3) { try { phone.copy(); fail("The copy must fail") } catch (_: IOException) { } }
+        assertEquals(listOf(complete), phone.names)
+        phone.failSnapshot = false
+        // Set aside: the history starts again, and the next copies no longer have the old one.
+        phone.data = phone.data.copy(history = WorkoutHistory())
+        for (i in 21..40) { phone.data = phone.data.with("s$i"); phone.copy() }
+        assertEquals(complete, phone.names.first()); assertEquals(6, phone.names.size)
+        assertEquals((1..12).map { "s$it" }, phone.read(complete).ids)
+        assertEquals(phone.names.last(), phone.files.list().lastCopy()?.name)
+    }
+
     @Test fun `what was measured between two deletions is kept too`() = runTest {
         val phone = Install()
         for (i in 1..12) phone.data = phone.data.with("s$i")
@@ -270,10 +288,10 @@ class AutomaticCopiesTest {
             guard.answer(goOn)
             assertEquals(goOn, action.await()); assertNull(guard.failed.value)
         }
-        broken = BackupException("unreadable store")
+        broken = BackupException("No se puede leer la sesión actual.")
         val left = launch { guard.allows(CopiedAction.Restore) }
         runCurrent()
-        assertEquals("Hay datos guardados que la app no puede leer.", guard.failed.value?.hint)
+        assertEquals("No se puede leer la sesión actual.", guard.failed.value?.hint)
         left.cancel(); runCurrent()
         assertNull("closing the screen withdraws the question", guard.failed.value)
         broken = null

@@ -19,7 +19,7 @@ android {
         targetSdk = 36
         versionCode = distributedVersionCode ?: 2
         versionName = providers.gradleProperty("autoGymVersionName").orElse("1.0.1").get()
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "com.example.workoutpoc.ColdStartRunner"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

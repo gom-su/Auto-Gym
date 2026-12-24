@@ -1,6 +1,8 @@
 package com.example.workoutpoc.data
 
+import com.example.workoutpoc.backup.BackupStore
 import com.example.workoutpoc.domain.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,7 +15,13 @@ import kotlin.coroutines.EmptyCoroutineContext
 
 enum class LoadResult { LOADED, SESSION_IN_PROGRESS }
 
-/** Serializes restore, timer ticks and UI commands under the same lock. */
+/**
+ * Serializes restore, timer ticks and UI commands under the same lock.
+ *
+ * The session and the history are two documents, and each is of use without the other: recording goes on with a damaged
+ * history, and a readable history is shown next to a damaged session. Whatever joins them (loading another day, deleting, cardio
+ * of a day already trained) needs both, and fails without changing anything.
+ */
 class WorkoutRepository(
     private val storage: WorkoutStorage,
     private val clock: () -> ClockSnapshot,
@@ -23,30 +31,56 @@ class WorkoutRepository(
 ) {
     private val reducer = WorkoutReducer(DemoWorkout.sets)
     private val mutex = Mutex()
-    private var loaded: Boolean = false
+    private var historyLoaded: Boolean = false
+    private var historyTried: Boolean = false
     private val mutableState = MutableStateFlow(WorkoutState())
     val state: StateFlow<WorkoutState> = mutableState.asStateFlow()
     private val mutableReady = MutableStateFlow(false)
+    /** [state] is the stored session, not the empty one it has until that was read. */
     val ready: StateFlow<Boolean> = mutableReady.asStateFlow()
     private val mutableHistory = MutableStateFlow(WorkoutHistory())
     val archived: StateFlow<WorkoutHistory> = mutableHistory.asStateFlow()
 
     suspend fun restore(): Unit = mutex.withLock { loadLocked() }
 
+    /** Loads what can be read, for screens that show each half on its own. [DataHealth] says what is missing. */
+    suspend fun restoreReadable(): Unit = mutex.withLock {
+        try { loadHistoryLocked() } catch (_: UnreadableDataException) { }
+        try { loadSessionLocked() } catch (_: UnreadableDataException) { }
+    }
+
     private suspend fun loadLocked() {
-        if (loaded) return
+        val failure = try { loadHistoryLocked(); null } catch (e: CancellationException) { throw e } catch (e: Exception) { e }
+        loadSessionLocked()
+        failure?.let { throw it }
+    }
+
+    /** For commands on the session alone. A history that cannot be read is tried once, not again with every set. */
+    private suspend fun loadForSessionLocked() {
+        if (!historyTried) try { loadHistoryLocked() } catch (_: UnreadableDataException) { }
+        loadSessionLocked()
+    }
+
+    private suspend fun loadHistoryLocked() {
+        if (historyLoaded) return
+        historyTried = true
+        showHistory(history.read())
+    }
+
+    private suspend fun loadSessionLocked() {
+        if (ready.value) return
         val saved: WorkoutState = storage.read()
-        mutableHistory.value = history.read()
         val restored: WorkoutState = reducer.reduce(saved, saved.command(WorkoutEvent.RestFinished), clock(), idFactory())
         if (restored != saved) persistTransition(saved, restored)
-        else mutableState.value = restored
-        loaded = true
-        mutableReady.value = true
+        showSession(restored)
     }
+
+    private fun showHistory(archive: WorkoutHistory) { mutableHistory.value = archive; historyLoaded = true }
+    private fun showSession(session: WorkoutState) { mutableState.value = session; mutableReady.value = true }
 
     suspend fun dispatch(command: WorkoutCommand) {
         mutex.withLock {
-            loadLocked()
+            loadForSessionLocked()
             dispatchLocked(command, clock())
         }
     }
@@ -72,7 +106,7 @@ class WorkoutRepository(
     }
 
     internal suspend fun readLiveState(): Pair<WorkoutState, ClockSnapshot> = mutex.withLock {
-        loadLocked()
+        loadForSessionLocked()
         val now = clock()
         dispatchLocked(mutableState.value.command(WorkoutEvent.RestFinished), now)
         mutableState.value to now
@@ -83,7 +117,7 @@ class WorkoutRepository(
         command: WorkoutCommand,
         allowed: (WorkoutState, ClockSnapshot) -> Boolean,
     ): Boolean = mutex.withLock {
-        loadLocked()
+        loadForSessionLocked()
         val now = clock()
         dispatchLocked(mutableState.value.command(WorkoutEvent.RestFinished), now)
         allowed(mutableState.value, now) && dispatchLocked(command, now)
@@ -111,7 +145,7 @@ class WorkoutRepository(
     suspend fun edit(sessionId: String, revision: Long, index: Int, status: SetStatus, values: SetValues, notes: String?,
                      recordedUnit: WeightUnit? = null): Boolean =
         mutex.withLock {
-            loadLocked()
+            loadForSessionLocked()
             val previous = mutableState.value
             val next = reducer.edit(previous, sessionId, revision, index, status, values, notes, clock(), recordedUnit)
             if (next == previous) return@withLock false
@@ -201,7 +235,7 @@ class WorkoutRepository(
         mutate { reducer.removeCardio(it, sessionId, revision, id) }
 
     private suspend fun mutate(change: (WorkoutState) -> WorkoutState): Boolean = mutex.withLock {
-        loadLocked()
+        loadForSessionLocked()
         val previous = mutableState.value
         val next = change(previous)
         if (next == previous) return@withLock false
@@ -217,6 +251,18 @@ class WorkoutRepository(
         block(BackupAccess(storage.read(), history.read()))
     }
 
+    /**
+     * Holds off the same commands and hands out the two documents as stores of a backup, so that a transaction can go on when one
+     * of them cannot be read.
+     */
+    internal suspend fun <T> withBackupStores(block: suspend (history: BackupStore, session: BackupStore) -> T): T = mutex.withLock {
+        block(
+            BackupStore(mutex, { it.copy(history = history.read()) }, history.store, reload = { showHistory(history.read()) }) {
+                history.replace(it.history); showHistory(it.history) },
+            BackupStore(mutex, { it.copy(workout = storage.read()) }, storage.store, reload = { showSession(storage.read()) },
+                prepare = { it.copy(workout = onThisDevice(it.workout)) }) { storage.write(it.workout); showSession(it.workout) })
+    }
+
     inner class BackupAccess internal constructor(val workout: WorkoutState, val archive: WorkoutHistory) {
         suspend fun replace(state: WorkoutState, archive: WorkoutHistory) = replaceLocked(state, archive)
     }
@@ -229,12 +275,12 @@ class WorkoutRepository(
             else { access.replace(state, archive); LoadResult.LOADED }
         }
 
-    private suspend fun replaceLocked(state: WorkoutState, archive: WorkoutHistory) {
+    /**
+     * Elapsed time and boot count belong to the source device. Rebase runtime marks using wall time, even when both devices
+     * happen to have the same boot count, then reconcile before either write.
+     */
+    private fun onThisDevice(state: WorkoutState): WorkoutState {
         WorkoutValidation.validate(state)
-        WorkoutHistorySerializer.validate(archive)
-        val previousArchive = history.read()
-        // Elapsed time and boot count belong to the source device. Rebase runtime marks using wall time,
-        // even when both devices happen to have the same boot count, then reconcile before either write.
         val now = clock()
         fun elapsedAt(wallMillis: Long): Long = Math.addExact(now.elapsedMillis, Math.subtractExact(wallMillis, now.wallMillis))
         val portable = state.copy(
@@ -260,8 +306,13 @@ class WorkoutRepository(
                     bootCount = now.bootCount)
             },
             paused = state.paused?.let { it.copy(elapsedMillis = elapsedAt(it.wallMillis), bootCount = now.bootCount) })
-        val restored = reducer.reduce(portable, portable.command(WorkoutEvent.RestFinished), now, idFactory())
-        WorkoutValidation.validate(restored)
+        return reducer.reduce(portable, portable.command(WorkoutEvent.RestFinished), now, idFactory()).also(WorkoutValidation::validate)
+    }
+
+    private suspend fun replaceLocked(state: WorkoutState, archive: WorkoutHistory) {
+        val restored = onThisDevice(state)
+        WorkoutHistorySerializer.validate(archive)
+        val previousArchive = history.read()
         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             history.replace(archive)
             try { storage.write(restored) }
@@ -272,10 +323,8 @@ class WorkoutRepository(
                 }
                 throw e
             }
-            mutableHistory.value = archive
-            mutableState.value = restored
-            loaded = true
-            mutableReady.value = true
+            showHistory(archive)
+            showSession(restored)
         }
     }
 
@@ -319,7 +368,7 @@ class WorkoutRepository(
      * longer the current one. Returns false, changing nothing, while any session is in progress.
      */
     suspend fun discardPrepared(programId: String, weekId: String): Boolean = mutex.withLock {
-        loadLocked()
+        loadForSessionLocked()
         val current = mutableState.value
         if (current.phase.inProgress) return@withLock false
         if (current.phase == Phase.Idle && current.belongsTo(programId, weekId)) {
