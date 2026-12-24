@@ -12,7 +12,6 @@ import com.anthropic.models.beta.messages.BetaMessage
 import com.anthropic.models.beta.messages.BetaOutputConfig
 import com.anthropic.models.beta.messages.BetaStopReason
 import com.anthropic.models.beta.messages.MessageCreateParams
-import com.example.workoutpoc.exchange.ExchangeCodec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -76,7 +75,7 @@ private class ClaudeChat(private val client: AnthropicClient, private val system
         if (stop == BetaStopReason.REFUSAL) throw AgentException("Claude declinó la solicitud" +
             (message.stopDetails().flatMap { it.explanation() }.map { ": $it" }.orElse(".")) + " No se guardó nada.")
         if (stop == BetaStopReason.MODEL_CONTEXT_WINDOW_EXCEEDED)
-            throw AgentException("Tu historial supera lo que Claude puede leer. No se guardó nada. ${ExchangeCodec.SHORTEN_HISTORY}")
+            throw AgentException("La conversación superó lo que Claude puede leer. No se guardó nada. Vuelve a generar.")
         val reply = message.content().mapNotNull { block -> block.text().map { it.text() }.orElse(null) }.joinToString("")
         turns += text to message
         return AgentReply(reply, stop == BetaStopReason.MAX_TOKENS, message.usage().inputTokens(), message.usage().outputTokens())
@@ -90,7 +89,7 @@ private class ClaudeChat(private val client: AnthropicClient, private val system
         is RateLimitException -> "Se alcanzó el límite de uso de la API. Espera un momento y reintenta."
         is AnthropicServiceException -> when {
             e.statusCode() == 402 -> "La cuenta de la API no tiene crédito disponible."
-            e.statusCode() == 413 -> "Tu historial es demasiado grande para enviarlo. ${ExchangeCodec.SHORTEN_HISTORY}"
+            e.statusCode() == 413 -> "La solicitud es demasiado grande para la API de Claude. No se guardó nada. Vuelve a generar."
             e.statusCode() >= 500 -> "El servicio de Claude no está disponible ahora. Reintenta en unos minutos."
             else -> "La API rechazó la solicitud (HTTP ${e.statusCode()}). No se guardó nada."
         }

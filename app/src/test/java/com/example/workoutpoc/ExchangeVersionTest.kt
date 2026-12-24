@@ -5,7 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
 
-/** Versioning of interchange packages: this app writes v2 and still reads v1 packages. */
+/** Versioning of interchange packages: this app writes v2, or v3 for a context with summarised history, and still reads v1. */
 class ExchangeVersionTest {
     private val v1 = File("src/main/assets/examples/plan-outline-v1.json").readText()
 
@@ -20,9 +20,9 @@ class ExchangeVersionTest {
     }
 
     @Test fun `an unknown version is refused with a message that asks to update the app`() {
-        val future = v1.replaceFirst("\"schemaVersion\": 1", "\"schemaVersion\": 3")
+        val future = v1.replaceFirst("\"schemaVersion\": 1", "\"schemaVersion\": 4")
         val error = runCatching { ExchangeCodec.decode(future) }.exceptionOrNull()
         assertNotNull(error)
-        assertTrue(error!!.message!!.contains("Actualiza la aplicación"))
+        assertTrue(error!!.message, error.message!!.contains("Se aceptan 1, 2 y 3. Actualiza la aplicación"))
     }
 }

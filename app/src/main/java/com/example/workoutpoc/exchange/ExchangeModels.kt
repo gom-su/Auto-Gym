@@ -19,6 +19,7 @@ import java.time.Instant
     /** General multi-week plan (periodization) the agent follows week by week. */
     val outline: PlanOutline? = null
 )
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable data class TrainingContext(
     val programs: List<TrainingProgram>, val phase: String?, val history: TrainingResults,
     val rules: List<String>, val goals: List<String>, val measurements: List<BodyMeasurement> = emptyList(),
@@ -31,8 +32,15 @@ import java.time.Instant
     /** Unit the user recorded each exercise in, when it is kg or lb (contract §2). */
     val preferredUnits: List<PreferredUnit> = emptyList(),
     /** Comments still in force for the saved programs; the agent uses them when generating a week (contract §7). */
-    val comments: List<SessionComment> = emptyList()
-)
+    val comments: List<SessionComment> = emptyList(),
+    /**
+     * The older weeks, when there are more than are sent complete: then the lists above only have the recent part. Written
+     * only in that case, so the context of a shorter history stays as older readers know it.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val historySummary: HistorySummary? = null
+) {
+    val hasMeasurements get() = measurements.isNotEmpty() || historySummary?.measurements?.isNotEmpty() == true
+}
 @Serializable data class PreferredUnit(val exerciseId: String, val unit: String)
 @Serializable data class BodyMeasurement(
     val id: String, val measuredAt: String, val metric: String, val value: Double, val unit: String,
@@ -43,10 +51,7 @@ import java.time.Instant
     val id: String, val version: Int, val programId: String, val blockId: String,
     val source: String, val week: WeekPlan, val differences: List<String>, val reasons: List<String>
 )
-@Serializable data class TrainingResults(val sessions: List<SessionResult>, val demo: DemoSnapshot? = null) {
-    /** History for an agent's context: recorded sessions only, never the built-in demo's fixed synthetic sets. */
-    fun forAgentContext() = copy(demo = null)
-}
+@Serializable data class TrainingResults(val sessions: List<SessionResult>, val demo: DemoSnapshot? = null)
 /** Legacy demo values are integer tenths of kg. Its load basis was never captured. */
 @Serializable data class DemoSnapshot(val state: DemoStateV1, val loadUnit: String = "KG", val loadBasis: String = "UNSPECIFIED", val loadScale: Int = 10)
 @Serializable enum class PerformanceStatus { COMPLETED, PARTIAL, NOT_PERFORMED, OMITTED }
@@ -85,12 +90,20 @@ object ExchangeCodec {
      */
     const val MAX_TEXT_BYTES = 8 * MAX_BYTES
     private const val FILE_TOO_LARGE = "El archivo es demasiado grande: supera 1 MiB. Comprueba que elegiste el correcto."
-    /** What a person can do when the history itself is the problem. */
-    const val SHORTEN_HISTORY = "Guarda un respaldo en Ajustes y borra tus sesiones o planes más antiguos."
+    /** Even with the older weeks summarised: after years of training, only fewer old weeks make it shorter. */
+    private const val CONTEXT_TOO_LARGE = "El contexto supera 1 MiB incluso con las semanas antiguas resumidas. " +
+        "Guarda un respaldo completo en Ajustes y borra tu plan más antiguo con sus entrenamientos."
+    private const val RESULTS_TOO_LARGE = "Tus resultados superan 1 MiB, lo máximo de un archivo de intercambio. " +
+        "Para guardarlos completos usa Exportar CSV en el historial o el respaldo de Ajustes."
     /** Version written by this app: packages carry comments, preferred units, set kinds and cardio days (v2). */
     const val SCHEMA_VERSION = 2
-    /** Versions this app reads. v1 packages stay valid; an older app reading v2 reports the version it does not know. */
-    val READABLE_VERSIONS = setOf(1, SCHEMA_VERSION)
+    /**
+     * Version of a context with a [HistorySummary], and only of that. A reader that does not know the summary would take the
+     * weeks left out for weeks not trained, or look for them by position, so it has to refuse the package and not just skip a field.
+     */
+    const val SUMMARY_VERSION = 3
+    /** Versions this app reads. v1 packages stay valid; an older app reading a later one reports the version it does not know. */
+    val READABLE_VERSIONS = setOf(1, SCHEMA_VERSION, SUMMARY_VERSION)
     /** Indented, to review on screen. It also gives redacted exports their stable identity ([ExchangePrivacy]). */
     val json = Json { encodeDefaults = true; ignoreUnknownKeys = false; prettyPrint = true }
     /** The same content without the indentation: what is sent, exported and stored. */
@@ -143,13 +156,20 @@ object ExchangeCodec {
     fun encode(data: ExchangePackage): String {
         validate(data)
         return compact.encodeToString(data).also {
-            requireValid(contentBytes(it) <= MAX_BYTES, "Tu historial supera 1 MiB, lo máximo que se puede enviar al agente. $SHORTEN_HISTORY")
+            requireValid(contentBytes(it) <= MAX_BYTES, when (data.type) {
+                ExchangeType.TrainingContext -> CONTEXT_TOO_LARGE
+                ExchangeType.TrainingResults -> RESULTS_TOO_LARGE
+                else -> FILE_TOO_LARGE
+            })
         }
     }
+    fun fits(data: ExchangePackage) = contentBytes(compact.encodeToString(data)) <= MAX_BYTES
     fun validate(data: ExchangePackage) {
-        requireValid(data.schemaVersion in READABLE_VERSIONS, "Versión de intercambio no compatible: ${data.schemaVersion}. Se aceptan ${READABLE_VERSIONS.joinToString(" y ")}. Actualiza la aplicación.")
+        requireValid(data.schemaVersion in READABLE_VERSIONS, "Versión de intercambio no compatible: ${data.schemaVersion}. Se aceptan ${READABLE_VERSIONS.map { "$it" }.joinNames()}. Actualiza la aplicación.")
         id(data.importId); date(data.createdAt)
         requireValid(listOfNotNull(data.context, data.proposal, data.results, data.outline).size == 1, "Incluye exactamente un contenido: contexto, propuesta, resultados o plan.")
+        requireValid((data.schemaVersion == SUMMARY_VERSION) == (data.context?.historySummary != null),
+            "La versión $SUMMARY_VERSION es solo la de un contexto con historial resumido.")
         when (data.type) {
             ExchangeType.TrainingContext -> {
                 val c = data.context ?: invalid("Falta el contexto.")
@@ -174,6 +194,7 @@ object ExchangeCodec {
                         attempts.map { it.number } == (1..attempts.size).toList() && b.referenceAttempt in 1..attempts.size, "Intentos de la semana de referencia incoherentes.")
                     attempts?.forEach { a -> a.sessionIds.forEach(::id); a.firstSessionAt?.let(::date); a.lastSessionAt?.let(::date) }
                 }
+                c.historySummary?.let(::summary)
             }
             ExchangeType.WeekProposal -> {
                 val p = data.proposal ?: invalid("Falta la propuesta.")
@@ -184,6 +205,45 @@ object ExchangeCodec {
             }
             ExchangeType.TrainingResults -> results(data.results ?: invalid("Faltan los resultados."))
             ExchangeType.PlanOutline -> PlanOutlines.validate(data.outline ?: invalid("Falta el plan."))
+        }
+    }
+    private fun summary(s: HistorySummary) {
+        fun ok(valid: Boolean) = requireValid(valid, "Resumen del historial incoherente.")
+        fun period(from: String, to: String) { date(from); date(to); ok(Instant.parse(from) <= Instant.parse(to)) }
+        ok(s.completeWeeks > 0 && s.sessions > 0 && s.weeks.isNotEmpty()); period(s.from, s.to); note(s.message)
+        ok(s.weeks.map { it.n } == (1..s.weeks.size).toList())
+        s.weeks.forEach { w ->
+            id(w.programId); id(w.weekId); note(w.name); period(w.from, w.to)
+            ok((w.number ?: 1) > 0 && (w.days ?: 1) > 0 && w.trainedDays >= 0 && w.attempt in 1..MAX_WEEK_ATTEMPTS)
+            w.cardio.forEach { c ->
+                note(c.modality); c.notes.forEach(::note); ok(c.sessions > 0 && (c.durationSeconds ?: 0) >= 0)
+                c.distances.forEach { d -> number(d.value); ok(d.unit in listOf("M", "KM", "MI")) }
+                unique(c.distances.map { it.unit })
+            }
+        }
+        unique(s.exercises.map { it.exerciseId })
+        s.exercises.forEach { e ->
+            id(e.exerciseId); note(e.name); unique(e.weeks.map { "${it.n}" })
+            e.weeks.forEach { w ->
+                ok(w.n in 1..s.weeks.size && w.sets >= 0 && w.omitted >= 0); date(w.date); w.notes.forEach(::note)
+                unique(w.top.map { "${it.unit} ${it.basis}" })
+                w.top.forEach { t ->
+                    number(t.value); ok(t.reps.isNotEmpty() && t.reps.all { it in 0..1000 } && (t.rir ?: 0) in 0..10)
+                    ok(when (t.unit) {
+                        LoadUnit.KG, LoadUnit.LB -> t.basis != LoadBasis.MACHINE_SETTING && t.basis != LoadBasis.BODYWEIGHT
+                        LoadUnit.MACHINE_SETTING -> t.basis == LoadBasis.MACHINE_SETTING
+                        LoadUnit.BODYWEIGHT -> t.basis == LoadBasis.BODYWEIGHT
+                    })
+                }
+            }
+        }
+        unique(s.programs.map { it.id })
+        s.programs.forEach { p -> id(p.id); note(p.name); p.blocks.forEach { b -> id(b.id); note(b.name); ok(b.weeks > 0) } }
+        s.previousPlans.forEach { p -> id(p.id); id(p.programId); note(p.name); ok(p.version > 0) }
+        s.comments.forEach { c -> date(c.date); c.exerciseId?.let(::id); note(c.text) }
+        s.measurements.forEach { m ->
+            ok(m.month.matches(MONTH) && m.count > 0 && m.min <= m.max); note(m.metric); note(m.unit)
+            listOf(m.mean, m.min, m.max).forEach(::number); (listOfNotNull(m.method, m.label) + m.notes).forEach(::note)
         }
     }
     private fun results(r: TrainingResults) {
@@ -229,6 +289,7 @@ object ExchangeCodec {
     }
     /** Compiled once: a long history has thousands of IDs. */
     private val ID = Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
+    private val MONTH = Regex("\\d{4}-(0[1-9]|1[0-2])")
     private fun id(value: String) = requireValid(value.matches(ID), "ID de intercambio no válido.")
     private fun unique(ids: List<String>) = requireValid(ids.distinct().size == ids.size, "IDs duplicados en el intercambio.")
     private fun note(value: String) = requireValid(value.isNotBlank() && value.length <= 10000, "Texto vacío o demasiado largo.")
@@ -242,8 +303,8 @@ object ExchangeCodec {
 object ExchangePrivacy {
     fun forExport(data: ExchangePackage, includeMeasurements: Boolean): ExchangePackage {
         val context = data.context ?: return data
-        if (includeMeasurements || context.measurements.isEmpty()) return data
-        val redacted = data.copy(context = context.copy(measurements = emptyList()))
+        if (includeMeasurements || !context.hasMeasurements) return data
+        val redacted = data.copy(context = context.copy(measurements = emptyList(), historySummary = context.historySummary?.copy(measurements = emptyList())))
         return redacted.copy(importId = java.util.UUID.nameUUIDFromBytes(
             ExchangeCodec.json.encodeToString(redacted).toByteArray(Charsets.UTF_8)).toString())
     }

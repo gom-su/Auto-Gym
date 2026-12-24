@@ -50,6 +50,7 @@ Las rutas de código parten de `app/src/main/java/com/example/workoutpoc/`.
 - **Por qué importa.** Corta la función principal antes de terminar un ciclo de 12 semanas. Además, cada generación envía todo el historial, así que cada semana cuesta más.
 - **Propuesta.** Primero, medir el texto compacto. Con eso, un año a 27 series por semana ocupa 593 KiB y cabe. Después, enviar completas las últimas 6–8 semanas y un resumen de las anteriores. El servidor de `mcp/` tiene el mismo tope y hay que cambiarlo a la vez.
 - **Esfuerzo:** pequeño el primer paso, mediano el segundo. **Prioridad:** alta.
+- **Estado (2026-12-23).** Resuelto. Se mide el texto compacto, en la app y en el servidor. Las últimas 8 semanas entrenadas van completas (7 o 6 si no caben) y las anteriores, resumidas. Con 100 series por semana caben casi cuatro años; un año cuesta por solicitud menos que antes un ciclo de 12 semanas. Ver [historial resumido](../JSON_EXCHANGE.md#summarised-history).
 
 #### 2. Si corriges la unidad de una serie, Progreso y el agente la ignoran
 

@@ -40,7 +40,11 @@ To the Claude API (Anthropic), over HTTPS, only when you tap the button:
 - the local context: saved programs, recorded sessions, the active plan and earlier cycle outlines, the next-week brief, planning answers, and dated body measurements including unit, method and optional measurement conditions;
 - your note for the week and your answers to Claude's questions.
 
-The whole history is sent, as compact JSON. It can take up to 1 MiB, about 21 weeks at 100 sets a week or 33 at 60 ([size limit](JSON_EXCHANGE.md#size-limit)). Over that, nothing is sent, and the message says to save a backup and delete the oldest sessions or plans.
+The last 8 trained weeks are sent complete, and the earlier ones [summarised](JSON_EXCHANGE.md#summarised-history) by the app per exercise and week, both in weekly and in next-cycle requests. The screen says so in one line when there are more than 8. If they do not fit in 1 MiB, 7 or 6 go complete. The reference week of the brief, with its attempts, and the week before it are always complete. What the app itself decides and checks, such as the week to plan or whether a new ID is already taken, still uses the whole history.
+
+The prompts say how to use it: complete weeks decide loads and progression; the summary gives the long trend and the last known load of an exercise not done lately, which is therefore not treated as new.
+
+With 100 sets a week, that covers about four years before the [size limit](JSON_EXCHANGE.md#how-much-history-fits). Over it, nothing is sent, and the message says to save a backup and delete the oldest plan.
 
 Measurements recorded in **Progreso > Cuerpo** are included in both weekly and next-cycle requests. Muscle mass and lean mass stay distinct, and visceral fat is a scale rating; the prompt compares only matching metrics, units and methods (weight across methods too) and treats masses as calculations. Nothing is sent in the background. Manual copy/file export still uses the existing measurements checkbox.
 
@@ -57,7 +61,7 @@ The message says what happened: a rejected or revoked key, no permission for the
 
 ## Model and cost
 
-Requests use `claude-sonnet-5-6` at high effort, streamed. The cost of one generation depends mostly on how much history the context holds; it is charged to your API account. At $2 per million input tokens (2026-12-23), a 12-week cycle of 100 sets a week is about $0.45–0.60 of input per request, and each round of questions sends it again.
+Requests use `claude-sonnet-5-6` at high effort, streamed. The cost of one generation depends mostly on how much history the context holds; it is charged to your API account. At $2 per million input tokens (2026-12-23) and 100 sets a week, the context is about $0.33–0.41 of input per request after 12 weeks, $0.46–0.57 after a year and $0.60–0.76 after two ([measurements](JSON_EXCHANGE.md#how-much-history-fits)). Each round of questions sends it again.
 
 ## Verification (2026-11-10)
 
