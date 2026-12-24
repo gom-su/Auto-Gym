@@ -120,7 +120,7 @@ private fun DecisionRow(d: ProposalDecision, pkg: ExchangePackage?, saved: Saved
                         Text(if (c.exerciseId == null) "Cardio, ${c.name}" else c.name, style = MaterialTheme.typography.titleMedium)
                         c.replaces?.let { Text("En lugar de $it", style = MaterialTheme.typography.bodyMedium) }
                         ValueChanges(c.values)
-                        c.unitNote?.let { SupportingText(it) }
+                        c.loadNote?.let { SupportingText(it) }
                         c.reason?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
@@ -219,7 +219,7 @@ private fun ProposalDetail(state: ProposalState, ui: ProposalUiState, importId: 
             ContentCard { Text("Tus comentarios", style = MaterialTheme.typography.titleMedium); review.comments.forEach { CommentNote(it) } }
         }
         review.days.forEach { day -> section("day-${day.id}") {
-            DayReviewCard(day, review.tally.compared, targets, if (canAsk && !running && questions == null) ({ ask(it) }) else null) } }
+            DayReviewCard(day, review.tally.compared, targets, if (canAsk && !running && questions == null) ({ ask(it) }) else null, evaluation.plannedWeek?.deload == true) } }
         if (review.gone.isNotEmpty()) section("gone") {
             DayReviewCard(ReviewedDay("gone", "Ya no están en la semana", null, null, review.gone, emptyList(), emptyList()), true) }
 

@@ -47,7 +47,7 @@ Measurements recorded in **Progreso > Cuerpo** are included in both weekly and n
 ## What the app accepts
 
 - For weekly generation: only a `WeekProposal` for the program and block the app's own brief names. For the next cycle: only a new 12-week `PlanOutline`, as above.
-- It must decode with the strict v1 codec (unknown fields are rejected) and pass the proposal rules without blocking issues. Warnings are kept for your review.
+- It must decode with the strict v1 codec (unknown fields are rejected) and pass the proposal rules without blocking issues. Warnings are kept for your review. One of them is asked about first: a load that seems [copied between kg and lb without converting it](PROPOSAL_REVIEW.md#kg-and-lb) goes back to Claude if the correction is still unused. It never stops the week: if Claude keeps it, answers with something else or does not answer, the first week is saved with its warning.
 - A reply that fails is sent back once with the reasons. A second failure, a refusal or a reply cut at the output limit ends the generation with nothing saved.
 - The app sets the proposal's `importId`, time and `source` (`Claude en la app`). If you reject a proposal and generate again, the new one takes the next version.
 

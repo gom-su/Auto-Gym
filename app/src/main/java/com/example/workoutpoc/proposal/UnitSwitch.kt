@@ -9,9 +9,16 @@ import kotlin.math.abs
 private const val KG_PER_LB = 0.45359237
 /** Closer than this, two loads are the same weight in each unit: the plates in lb never add up to a load in kg exactly. */
 private const val SAME_WEIGHT = 0.01
+/**
+ * A number this near the one in the other unit was copied, maybe with a step of progress or a small cut on top. Converted,
+ * it would be 2.2 times larger or smaller, so nothing in between is close to this limit.
+ */
+private const val SAME_NUMBER = 0.10
 private val WEIGHTS = setOf(LoadUnit.KG, LoadUnit.LB)
 
-private val PrescribedLoad.kilograms get() = if (unit == LoadUnit.LB) value * KG_PER_LB else value
+internal fun kilograms(value: Double, pounds: Boolean) = if (pounds) value * KG_PER_LB else value
+internal fun sameWeight(from: Double, to: Double) = abs(to - from) <= from * SAME_WEIGHT
+internal val PrescribedLoad.kilograms get() = kilograms(value, unit == LoadUnit.LB)
 
 /** Heaviest load in each unit and basis. */
 internal typealias TopLoads = Map<Pair<LoadUnit, LoadBasis>, Double>
@@ -25,7 +32,10 @@ internal fun topLoads(loads: List<PrescribedLoad?>): TopLoads =
 internal class UnitSwitch(val from: PrescribedLoad, val to: PrescribedLoad) {
     val increasePercent get() = (to.kilograms - from.kilograms) * 100 / from.kilograms
     /** 1 when the real weight goes up, -1 when it goes down, 0 when it is the same weight in the other unit. */
-    val sign get() = if (abs(to.kilograms - from.kilograms) <= from.kilograms * SAME_WEIGHT) 0 else to.kilograms.compareTo(from.kilograms)
+    val sign get() = if (sameWeight(from.kilograms, to.kilograms)) 0 else to.kilograms.compareTo(from.kilograms)
+    /** What [to] weighs in the unit of [from], and the other way round. */
+    val toInOldUnit get() = if (from.unit == LoadUnit.LB) to.kilograms / KG_PER_LB else to.kilograms
+    val fromInNewUnit get() = if (to.unit == LoadUnit.LB) from.kilograms / KG_PER_LB else from.kilograms
     fun covers(key: Pair<LoadUnit, LoadBasis>) = key.first in WEIGHTS && key.second == to.basis
 }
 
@@ -44,4 +54,19 @@ internal fun switchedUnit(before: TopLoads, after: TopLoads): LoadUnit? = WEIGHT
     val other = (WEIGHTS - unit).single()
     before.keys != after.keys && (after.keys - before.keys).all { (u, basis) -> u == unit && (other to basis) in before } &&
         (before.keys - after.keys).all { (u, basis) -> u == other && (unit to basis) in after }
+}
+
+/**
+ * The heaviest load of [after] that has the number of a load of [before] in the other of kg and lb, with the same basis:
+ * 60 kg and then 60 lb. It is not one when its real weight is among those the exercise already has: in [before], because
+ * a lighter set was converted, or in [recorded], because the person trained with it and only the plan had the wrong unit.
+ */
+internal fun copiedNumber(before: List<PrescribedLoad>, after: List<PrescribedLoad>, recorded: List<PrescribedLoad>): UnitSwitch? {
+    fun near(a: Double, b: Double) = abs(a - b) <= a * SAME_NUMBER + 1e-9
+    return after.filter { it.unit in WEIGHTS && it.value > 0 }.sortedByDescending { it.kilograms }.firstNotNullOfOrNull { to ->
+        val same = before.filter { it.unit in WEIGHTS && it.basis == to.basis }
+        val known = (same + recorded.filter { it.unit in WEIGHTS && it.basis == to.basis }).map { it.kilograms }
+        same.filter { it.unit != to.unit && near(it.value, to.value) }.minByOrNull { abs(it.value - to.value) }
+            ?.takeIf { to.kilograms !in known.min() * (1 - SAME_NUMBER)..known.max() * (1 + SAME_NUMBER) }?.let { UnitSwitch(it, to) }
+    }
 }
