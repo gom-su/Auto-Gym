@@ -13,10 +13,14 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.example.workoutpoc.backup.*
+import com.example.workoutpoc.body.*
+import com.example.workoutpoc.body.BodyMeasurement
 import com.example.workoutpoc.catalog.exerciseReferences
 import com.example.workoutpoc.data.WorkoutHistory
 import com.example.workoutpoc.domain.*
+import com.example.workoutpoc.exchange.*
 import com.example.workoutpoc.history.SessionDeletion
+import com.example.workoutpoc.planning.*
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -24,6 +28,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** The automatic copies as the person finds them in Downloads → Auto-Gym (docs/FULL_BACKUP.md). */
@@ -47,6 +52,7 @@ class AutomaticCopyDeviceTest {
     private fun names() = storage.list().map { it.name }.sorted()
     private fun dataIn(name: String) = runBlocking { BackupCodec.decodeBytes(storage.read(storage.list().single { it.name == name })).data }
     private fun sessionsIn(name: String) = dataIn(name).run { (history.sessions + workout).filter { it.startedAtMillis != null }.map { it.sessionId } }
+    private fun onlyCopy(besides: String? = null) = names().filter { it != besides }.let { assertEquals("Copies made: $it", 1, it.size); it.single() }
     private fun recorded() = repo.archived.value.sessions.map { it.sessionId }
 
     /** Copies and their tidying run in the background after a workout or a deletion. */
@@ -67,6 +73,23 @@ class AutomaticCopyDeviceTest {
         source = SessionSource("copy-program", "Programa de copias", "block", "week", "Semana 1", 1, "day", name),
         startedAtMillis = START, endedAtMillis = START + 3_600_000)
 
+    // The program those sessions belong to, and the plan that follows it.
+    private fun week(name: String, kg: Double) = WeekPlan("week", name, 1, listOf(SessionPlan("day", "Día de prueba", listOf(
+        ExercisePrescription("row-exercise", "row", "Remo", List(2) { SetPrescription("row-$it", 12, 2, PrescribedLoad(kg, LoadUnit.KG, LoadBasis.TOTAL), 60) })))))
+    private val program = TrainingProgram("copy-program", "Programa de copias", listOf(TrainingBlock("block", "Bloque 1", listOf(week("Semana 1", 40.0)))))
+    private val plan = PlanOutline("copy-plan", 1, program.id, program.name, "Plan de copias", emptyList(), emptyList(),
+        listOf(DayTemplate("a", "Día de prueba", exercises = listOf(TemplateExercise("row", "Remo")))), listOf(OutlineBlock("block", "Bloque 1")),
+        listOf(OutlineWeek(1, "block", "Base", "Carga", false, emptyList())))
+
+    private fun seedPlan() {
+        runBlocking { app.programs.importProgram(program); app.outlines.activate(plan, program) }
+        setHistory(listOf(session("s1"), session("s2")))
+    }
+    private fun removePlan() = runBlocking {
+        PlanDeletion(app.outlines, app.programs, app.weekAnnotations, app.proposals, app.comments, app.exchanges, repo).delete(program.id)
+    }
+    private fun savedProgram() = app.programs.library.value.programs.find { it.id == program.id }
+
     @Before fun prepare() {
         device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard")
         sh("[ -f $folder ] && rm $folder")
@@ -74,14 +97,16 @@ class AutomaticCopyDeviceTest {
         // Progreso adds an exercise it sees for the first time to the catalog, which is one more change to copy.
         runBlocking {
             app.programs.restore(); app.weekAnnotations.restore(); app.comments.restore()
+            app.outlines.restore(); app.proposals.restore(); app.exchanges.restore(); app.measurements.restore()
             app.catalog.restore(); app.catalog.sync(exerciseReferences(emptyList(), listOf(session("any"))))
         }
-        setHistory(emptyList())
+        setHistory(emptyList()); removePlan()
     }
 
     @After fun clean() {
+        sh("[ -f $folder ] && rm $folder")
         for (copy in storage.list()) storage.delete(copy)
-        setHistory(emptyList())
+        setHistory(emptyList()); removePlan()
         device.pressHome()
     }
 
@@ -114,6 +139,41 @@ class AutomaticCopyDeviceTest {
     private fun confirmButton() = device.awaitFresh(By.text("Cancelar"), 5_000)!!.visibleBounds.let { cancel ->
         device.findObjects(By.text("Borrar sesión")).map { it.visibleBounds }.single { it.centerY() in cancel.top..cancel.bottom } }
 
+    private fun askToDeletePlan() {
+        device.openTab("Plan"); device.clickText("Planes de periodización"); device.clickText("${plan.name} v${plan.version}")
+        assertNotNull(device.scrollToText("Borrar plan y entrenamientos")); device.clickText("Borrar plan y entrenamientos")
+        assertNotNull(device.awaitFresh(By.text("¿Borrar el plan y sus entrenamientos?"), 5_000))
+    }
+    /** A button by its whole text: others on the screen behind start with the same word. */
+    private fun tapButton(text: String) {
+        val button = device.awaitFresh(By.text(text), 8_000)
+        assertNotNull("Missing: $text", button)
+        button!!.visibleBounds.let { device.click(it.centerX(), it.centerY()) }
+    }
+    private fun restoreFromFolder(file: String) {
+        device.clickText("Restaurar respaldo")
+        assertNotNull(device.wait(Until.findObject(By.pkg(PICKER)), 10_000))
+        if (!device.wait(Until.hasObject(By.text("Auto-Gym")), 3_000)) {
+            // The drawer slides in, so a node found on the way can be gone by the time it is tapped.
+            device.clickText("Show roots"); device.pickerClick("Downloads")
+        }
+        device.pickerClick("Auto-Gym"); device.pickerClick(file)
+        assertNotNull(device.awaitFresh(By.text("Revisar respaldo"), 10_000))
+        device.scrollToText("Restaurar y reemplazar datos"); device.clickText("Restaurar y reemplazar datos")
+        device.clickText("Sí, restaurar y reemplazar")
+        assertNotNull(device.awaitFresh(By.text("Respaldo restaurado correctamente."), 15_000))
+    }
+    /** A file of this app in the folder that is not one of its dated copies. */
+    private fun putFile(name: String, data: BackupData, at: Instant) {
+        val text = runBlocking { BackupCodec.encode(data, at, BackupApp("1.0.1", 2)) }
+        val uri = app.contentResolver.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Auto-Gym/")
+        })!!
+        app.contentResolver.openOutputStream(uri)!!.use { it.write(text.encodeToByteArray()) }
+    }
+
     @Test fun a_session_deleted_by_mistake_comes_back_from_the_copy_made_before() {
         open(); openBackup()
         assertNotNull(device.awaitFresh(By.text("Esta instalación todavía no ha hecho ninguna copia."), 5_000))
@@ -135,17 +195,7 @@ class AutomaticCopyDeviceTest {
 
         openBackup()
         assertNotNull("the screen names the last copy", device.awaitFresh(By.textContains(copies.last()), 5_000))
-        device.clickText("Restaurar respaldo")
-        assertNotNull(device.wait(Until.findObject(By.pkg(PICKER)), 10_000))
-        if (!device.wait(Until.hasObject(By.text("Auto-Gym")), 3_000)) {
-            device.wait(Until.findObject(By.desc("Show roots")), 5_000)!!.click()
-            device.wait(Until.findObject(By.text("Downloads")), 5_000)!!.click()
-        }
-        device.pickerClick("Auto-Gym"); device.pickerClick(copies.last())
-        assertNotNull(device.awaitFresh(By.text("Revisar respaldo"), 10_000))
-        device.scrollToText("Restaurar y reemplazar datos"); device.clickText("Restaurar y reemplazar datos")
-        device.clickText("Sí, restaurar y reemplazar")
-        assertNotNull(device.awaitFresh(By.text("Respaldo restaurado correctamente."), 15_000))
+        restoreFromFolder(copies.last())
         assertEquals(setOf(first, second), recorded().toSet())
         assertEquals("what there was before restoring has its own copy", listOf(first), sessionsIn(awaitNames("before restoring") { it.size == 3 }.last()))
     }
@@ -176,14 +226,7 @@ class AutomaticCopyDeviceTest {
 
     @Test fun the_single_file_of_an_earlier_version_gets_its_date() {
         val at = Instant.parse("2026-11-03T08:00:00Z")
-        val text = runBlocking { BackupCodec.encode(BackupData(history = WorkoutHistory(sessions = listOf(session("old")))), at, BackupApp("1.0.1", 2)) }
-        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val uri = app.contentResolver.insert(collection, ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "auto-gym-respaldo-automatico.json")
-            put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Auto-Gym/")
-        })!!
-        app.contentResolver.openOutputStream(uri)!!.use { it.write(text.encodeToByteArray()) }
+        putFile("auto-gym-respaldo-automatico.json", BackupData(history = WorkoutHistory(sessions = listOf(session("old")))), at)
 
         runBlocking { app.backupExporter.refreshAutomatic() }
         val dated = names().single()
@@ -214,6 +257,76 @@ class AutomaticCopyDeviceTest {
         assertNotNull(device.awaitFresh(By.text("Borrar sin copia"), 10_000)); device.clickText("Borrar sin copia")
         assertNotNull(device.awaitFresh(By.textStartsWith("Sesión borrada: Día de falla"), 10_000))
         assertEquals(emptyList<String>(), recorded())
+    }
+
+    // The dialogs promise a copy. In each of these the folder is empty until the action, so the only copy is its own.
+
+    @Test fun the_copy_before_deleting_a_plan_has_it_with_its_sessions() {
+        seedPlan(); val trained = repo.archived.value.sessions
+        open(); askToDeletePlan()
+        assertEquals("asking copies nothing", emptyList<String>(), names())
+        tapButton("Borrar")
+        assertNotNull(device.awaitFresh(By.textStartsWith("Plan «${plan.name}» borrado"), 10_000))
+        assertNull(savedProgram()); assertTrue(app.outlines.outlines.value.active.none { it.id == plan.id }); assertEquals(emptyList<String>(), recorded())
+        val copy = dataIn(onlyCopy())
+        assertEquals(plan, copy.planOutlines.active.single { it.programId == program.id })
+        assertEquals(program, copy.programs.programs.single { it.id == program.id })
+        assertEquals(trained, copy.history.sessions)
+    }
+
+    @Test fun the_copy_before_deleting_a_measurement_has_it() {
+        val zone = ZoneId.systemDefault(); val day = LocalDate.now(zone).minusDays(1); val before = app.measurements.log.value
+        val measured = BodyMeasurement("copy-weight", day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(), BodyMetric.BODY_MASS, 81.2, MeasureUnit.KG, MeasureMethod.SCALE)
+        try {
+            runBlocking { app.measurements.replaceAll(MeasurementLog(measurements = listOf(measured))) }
+            open(); device.openTab("Progreso"); device.clickText("Cuerpo"); device.scrollToText("Historial"); device.scrollToText(fullDate(day))
+            device.clickText("Eliminar medición del ${fullDate(day)}")
+            assertNotNull(device.awaitFresh(By.textStartsWith("¿Eliminar la medición"), 5_000))
+            assertEquals(emptyList<String>(), names())
+            tapButton("Eliminar")
+            assertNotNull(device.awaitFresh(By.text("Medición eliminada."), 10_000))
+            assertEquals(emptyList<BodyMeasurement>(), app.measurements.log.value.measurements)
+            assertEquals(listOf(measured), dataIn(onlyCopy()).measurements.measurements)
+        } finally { runBlocking { app.measurements.replaceAll(before) } }
+    }
+
+    @Test fun the_copy_before_replacing_a_week_has_the_earlier_one_with_its_sessions() {
+        seedPlan(); val trained = repo.archived.value.sessions
+        val corrected = week("Semana 1 corregida", 41.0)
+        runBlocking { app.exchanges.replaceAll(app.exchanges.archive.value.let { it.copy(packages = it.packages + ExchangePackage(2, ExchangeType.WeekProposal, "copy-import",
+            "2026-12-20T12:00:00Z", proposal = WeekProposal("copy-proposal", 1, program.id, "block", "Claude", corrected, emptyList(), listOf("Remo: subes 1 kg.")))) }) }
+        open(); device.openTab("Agente"); device.clickText("Propuestas de semana"); device.clickText(corrected.name)
+        tapButton("Reemplazar…")
+        assertNotNull(device.awaitFresh(By.textContains("Antes se guarda una copia de todos tus datos."), 8_000))
+        assertEquals(emptyList<String>(), names())
+        tapButton("Confirmar reemplazo")
+        assertNotNull(device.awaitFresh(By.textStartsWith("${corrected.name} aprobada: reemplaza la anterior"), 10_000))
+        assertEquals(corrected, savedProgram()!!.blocks.single().weeks.single()); assertEquals(emptyList<String>(), recorded())
+        val copy = dataIn(onlyCopy())
+        assertEquals(program, copy.programs.programs.single { it.id == program.id })
+        assertEquals(trained, copy.history.sessions)
+    }
+
+    @Test fun the_copy_before_restoring_has_what_the_backup_replaced() {
+        setHistory(listOf(session("only-here")))
+        val export = "auto-gym-respaldo-2026-11-03.json"
+        putFile(export, runBlocking { app.backups.snapshot() }.copy(history = WorkoutHistory(sessions = listOf(session("in-the-file")))), Instant.parse("2026-11-03T08:00:00Z"))
+        open(); openBackup(); restoreFromFolder(export)
+        assertEquals(listOf("in-the-file"), recorded())
+        assertEquals(listOf("only-here"), sessionsIn(onlyCopy(besides = export)))
+    }
+
+    @Test fun cancelling_when_the_copy_fails_leaves_the_plan_and_everything_else_as_it_was() {
+        seedPlan()
+        sh("rmdir $folder; echo x > $folder")
+        open(); askToDeletePlan()
+        val before = runBlocking { app.backups.snapshot() }
+        tapButton("Borrar")
+        assertNotNull(device.awaitFresh(By.text("No se pudo hacer la copia"), 10_000))
+        tapButton("Cancelar")
+        assertNotNull(device.awaitFresh(By.text("No se borró el plan."), 8_000))
+        assertEquals(before, runBlocking { app.backups.snapshot() })
+        assertEquals(program, savedProgram()); assertEquals(listOf("s1", "s2"), recorded())
     }
 
     @Test fun a_double_tap_with_a_thousand_sets_deletes_once_and_soon() {
