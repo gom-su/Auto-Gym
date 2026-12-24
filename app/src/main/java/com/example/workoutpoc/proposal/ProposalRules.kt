@@ -1,5 +1,6 @@
 package com.example.workoutpoc.proposal
 
+import com.example.workoutpoc.exchange.PerformanceStatus
 import com.example.workoutpoc.exchange.SessionResult
 import com.example.workoutpoc.exchange.WeekProposal
 import com.example.workoutpoc.planning.*
@@ -16,7 +17,7 @@ import kotlin.math.roundToInt
     val unitChange: Severity = Severity.BLOCKING,
     val rirZero: Severity = Severity.WARNING,
     val newExercise: Severity = Severity.WARNING,
-    /** A computed change for which the agent gave no reason mentioning the exercise (AG-07). */
+    /** A computed change for which the agent gave no reason mentioning the exercise (AG-07), and a load copied between kg and lb without converting it. */
     val unexplainedChange: Severity = Severity.WARNING,
     /** Reps, RIR, sets, exercises or deload volume outside the activated multi-week plan's targets for that week. */
     val outlineTargets: Severity = Severity.WARNING
@@ -61,6 +62,8 @@ private data class ExerciseSummary(val name: String, val sets: Int, val loads: M
 
 /** Warm-up and approach sets are prescribed apart: they never count as volume, rep range or effort (contract §3). */
 internal fun ExercisePrescription.workSets() = sets.filter { it.kind == SetKind.WORK }
+
+private fun WeekPlan.workSetsOf(exerciseId: String) = days.flatMap { it.exercises }.filter { it.exerciseId == exerciseId }.flatMap { it.workSets() }
 
 private fun WeekPlan.summary(): Map<String, ExerciseSummary> =
     days.flatMap { it.exercises }.groupBy { it.exerciseId }.mapValues { (_, list) ->
@@ -261,6 +264,17 @@ object ProposalRules {
                         "${p.name}: cambia la unidad de carga ($labels) a una que no es la preferida del ejercicio; usa ${preferred ?: b.loads.keys.label()}.",
                         "$plain, que no es la unidad que usas en este ejercicio.", id, p.name)
                 }
+                // The number of one unit written in the other. A reason does not excuse it: it is matched by the exercise's name and may be about something else.
+                val workSets = base.workSetsOf(id)
+                val copied = if (settings.unexplainedChange == Severity.OFF) null else copiedNumber(workSets.mapNotNull { it.load }, week.workSetsOf(id).mapNotNull { it.load },
+                    sessions.filter { it.programId == null || it.programId == proposal.programId }.flatMap { it.sets }
+                        .filter { s -> s.status == PerformanceStatus.COMPLETED && workSets.any { it.id == s.prescriptionId } }.mapNotNull { it.load })
+                copied?.let { c ->
+                    fun tenths(value: Double) = ((value * 10).roundToInt() / 10.0).fmt()
+                    add("LOAD_COPIED", settings.unexplainedChange, "${p.name}: la carga pasa de ${c.from.value.fmt()} ${c.from.unit} a ${c.to.value.fmt()} ${c.to.unit}, que son ${tenths(c.toInOldUnit)} ${c.from.unit}. " +
+                        "Parece que se copió el número sin convertirlo: ${c.from.value.fmt()} ${c.from.unit} son ${tenths(c.fromInNewUnit)} ${c.to.unit}.",
+                        "Pasa de ${loadText(c.from.copy(basis = LoadBasis.TOTAL))} a ${loadText(c.to)}, que son ${roundedText(c.toInOldUnit)} ${unitText(c.from.unit, LoadBasis.TOTAL)}: parece que se copió el número sin convertirlo.", id, p.name)
+                }
                 fun checkIncrease(percent: Double, exact: String, plain: String = "") {
                     val pct = percent.roundToInt()
                     if (pct > settings.maxLoadIncreasePercent) add("LOAD_INCREASE", settings.loadIncrease,
@@ -275,7 +289,9 @@ object ProposalRules {
                 }
                 switches.forEach { s ->
                     if (s.from != s.to) differences += "${p.name}: carga máxima ${s.from.value.fmt()} ${s.from.unit} ${s.from.basis} → ${s.to.value.fmt()} ${s.to.unit} ${s.to.basis}."
-                    if (s.from.value > 0) checkIncrease(s.increasePercent, "${s.from.value.fmt()} ${s.from.unit} → ${s.to.value.fmt()} ${s.to.unit}, comparadas en kg",
+                    // A copied number that weighs more is one finding, unless the limit is the stricter of the two rules.
+                    val told = s.to == copied?.to && settings.unexplainedChange >= settings.loadIncrease
+                    if (s.from.value > 0 && !told) checkIncrease(s.increasePercent, "${s.from.value.fmt()} ${s.from.unit} → ${s.to.value.fmt()} ${s.to.unit}, comparadas en kg",
                         " (${loadText(s.from)} → ${loadText(s.to)})")
                 }
             }

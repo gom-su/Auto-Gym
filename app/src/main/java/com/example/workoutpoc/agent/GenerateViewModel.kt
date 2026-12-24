@@ -180,7 +180,8 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
         } else {
             // Regenerating is asking to replace the saved week, so finding it in the program is expected. Approving still asks.
             val started = WeekGeneration(opened, brief, taken, { p -> app.proposals.check(p).blocking
-                .filterNot { it.code == "WEEK_EXISTS" && p.week.id == regenerates?.second }.map { it.message } }, replaces = regenerates?.second)
+                .filterNot { it.code == "WEEK_EXISTS" && p.week.id == regenerates?.second }.map { it.message } }, replaces = regenerates?.second,
+                doubts = { p -> app.proposals.check(p).warnings.filter { it.code == "LOAD_COPIED" }.map { it.message } })
             generation = started
             show(started.start(contextJson, LocalDate.now().toString(), note, previous))
         }

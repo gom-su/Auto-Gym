@@ -21,7 +21,7 @@ data class NoticeGroup(val code: String, val severity: Severity, val title: Stri
 }
 
 /** Rules the user can turn off or relax; the others protect the saved program and always block. */
-private val CONFIGURABLE = setOf("LOAD_INCREASE", "SET_INCREASE", "UNIT_CHANGE", "RIR_ZERO", "NEW_EXERCISE", "UNEXPLAINED_CHANGE",
+private val CONFIGURABLE = setOf("LOAD_INCREASE", "SET_INCREASE", "UNIT_CHANGE", "LOAD_COPIED", "RIR_ZERO", "NEW_EXERCISE", "UNEXPLAINED_CHANGE",
     "OUTLINE_NO_DATA", "OUTLINE_EXERCISE", "OUTLINE_REST", "OUTLINE_REPS", "OUTLINE_RIR", "OUTLINE_SETS", "OUTLINE_DELOAD")
 private val TECHNICAL = setOf("INTEGRITY", "OUTLINE_PROGRAM", "PROGRAM_MISSING", "BLOCK_MISSING")
 
@@ -41,6 +41,7 @@ private fun title(code: String): String = when (code) {
     "LOAD_INCREASE" -> "Carga por encima de tu límite"
     "SET_INCREASE" -> "Series por encima de tu límite"
     "UNIT_CHANGE" -> "Carga en otra unidad"
+    "LOAD_COPIED" -> "Carga sin convertir"
     "RIR_ZERO" -> "Series al fallo"
     "NEW_EXERCISE" -> "Ejercicio que no tienes registrado"
     "UNEXPLAINED_CHANGE" -> "Cambio sin motivo"
@@ -63,6 +64,7 @@ private fun advice(code: String, severity: Severity): String? {
         "LOAD_INCREASE" -> "Si te parece mucho, pide un salto menor."
         "SET_INCREASE" -> "Si te parece mucho, pide menos series."
         "UNIT_CHANGE" -> "Pide la carga en la unidad de siempre."
+        "LOAD_COPIED" -> "Regenera pidiendo la carga convertida."
         "RIR_ZERO" -> "Si no quieres llegar al fallo, pide RIR 1 o más."
         "NEW_EXERCISE" -> "Comprueba que puedes hacerlo."
         "UNEXPLAINED_CHANGE" -> "Puedes pedírselo al regenerar."

@@ -11,6 +11,8 @@ import com.example.workoutpoc.planning.WeekPlan
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Which way something moves against the base week. [ADJUST] changes without clearly asking for more or less. */
 @Serializable enum class Direction { UP, DOWN, SWAP, NEW, REMOVED, ADJUST }
@@ -43,8 +45,12 @@ import kotlinx.serialization.Serializable
     /** What the device has recorded about the exercise. */
     val evidence: String? = null,
     /** Why the load is in another unit, when it is the one the person uses. Written only then, so other decisions stay as older versions know them. */
-    @EncodeDefault(EncodeDefault.Mode.NEVER) val unitNote: String? = null
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val unitNote: String? = null,
+    /** How much the real weight changes, in percent, when the load passes between kg and lb: the numbers do not show it. Written only then. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val realPercent: Int? = null
 ) {
+    /** What the two numbers of a load in kg and lb do not say by themselves. */
+    val loadNote: String? get() = listOfNotNull(realPercent?.let { "El peso real ${if (it > 0) "sube" else "baja"} ${abs(it)}\u00A0%." }, unitNote).joinToString(" ").ifEmpty { null }
     /** The same weight written in the unit the person uses: nothing else changes, so there is nothing to give a reason for. */
     val onlyUnit get() = unitNote != null && direction == Direction.ADJUST && values.all { it.field == ChangedField.LOAD }
 }
@@ -85,6 +91,7 @@ object WeekChanges {
                 }
                 out += WeekChange(direction, ex.exerciseId, ex.name, day.id, day.name, ex.id, values, swapped?.name,
                     (old ?: swapped)?.let(::setLines).orEmpty(),
+                    realPercent = old?.let { unitSwitches(topWorkLoads(it), topWorkLoads(ex)).singleOrNull() }?.takeIf { it.sign != 0 && it.from.value > 0 }?.increasePercent?.roundToInt()?.takeIf { it != 0 },
                     unitNote = preferredUnits[ex.exerciseId]?.takeIf { old != null && it == switchedUnit(topWorkLoads(old), topWorkLoads(ex)) }
                         ?.let { "En ${unitText(it, LoadBasis.TOTAL)}, la unidad que usas en este ejercicio." })
             }

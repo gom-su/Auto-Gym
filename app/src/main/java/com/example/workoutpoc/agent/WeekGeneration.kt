@@ -80,6 +80,12 @@ object WeekPrompts {
         problems.forEach { append("- $it\n") }
         append("\nCorrige solo eso y devuelve de nuevo el JSON completo, sin texto fuera.")
     }
+
+    fun recheck(doubts: List<String>) = buildString {
+        append("La semana es válida, pero esto parece un error. Revísalo antes de que la persona la vea:\n")
+        doubts.forEach { append("- $it\n") }
+        append("\nSi lo es, corrige solo eso. Si es lo que quieres prescribir, déjalo y explícalo en reasons con el nombre del ejercicio. Devuelve de nuevo el JSON completo, sin texto fuera.")
+    }
 }
 
 /** Generates exactly the week of its brief: the next one of the active cycle, or the saved week [replaces] again. */
@@ -89,15 +95,17 @@ class WeekGeneration(
     blocking: suspend (WeekProposal) -> List<String>,
     newImportId: () -> String = { UUID.randomUUID().toString() },
     now: () -> String = { Instant.now().toString() },
-    private val replaces: String? = null
+    private val replaces: String? = null,
+    /** What Claude should look at again before the person sees the week, although it does not stop it. */
+    private val doubts: suspend (WeekProposal) -> List<String> = { emptyList() }
 ) {
-    private val conversation = GenerationConversation(chat, "WeekProposal") { pkg ->
+    private val conversation = GenerationConversation(chat, "WeekProposal", { doubts(it.proposal!!) }) { pkg ->
         val proposal = pkg.proposal!!
         val problems = buildList {
             if (proposal.programId != brief.programId) add("programId debe ser ${brief.programId}, el del plan activo.")
             if (proposal.blockId != brief.blockId) add("blockId debe ser ${brief.blockId}, el bloque de la semana ${brief.weekNumber}.")
             if (replaces != null && proposal.week.id != replaces) add("week.id debe ser $replaces, el de la semana guardada que se regenera.")
-        }.ifEmpty { blocking(proposal) }
+        }.ifEmpty { blocking(proposal).let { if (it.isEmpty()) it else it + doubts(proposal) } }
         if (problems.isNotEmpty()) throw ProgramValidationException(problems.joinToString("\n"))
         var version = proposal.version
         while ((proposal.id to version) in taken) version++
