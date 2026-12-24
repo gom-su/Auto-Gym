@@ -75,5 +75,6 @@ class RescueTextTest {
         assertTrue(failure.messageOr("No se pudo guardar.").startsWith("No se pueden leer las mediciones corporales"))
         assertEquals(Tone.Error, toneOf(failure.messageOr("")))
         assertEquals("No se pudo guardar.", IllegalStateException().messageOr("No se pudo guardar."))
+        assertEquals(Tone.Success, toneOf("Respaldo restaurado correctamente. " + KeptCopies("Descargas", listOf("auto-gym-ilegible-historial.json")).summary()))
     }
 }
