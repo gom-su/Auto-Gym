@@ -3,6 +3,7 @@ package com.example.workoutpoc.proposal
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.backup.CopiedAction
 import com.example.workoutpoc.exchange.ExchangePackage
 import com.example.workoutpoc.exchange.ExchangeType
 import com.example.workoutpoc.workoutApp
@@ -103,6 +104,10 @@ class ProposalViewModel(application: Application) : AndroidViewModel(application
     fun approve() = operation {
         val id = mutableUi.value.selected ?: return@operation
         val replacing = mutableUi.value.replacePreview
+        if (replacing && !app.copyGuard.allows(CopiedAction.ReplaceWeek)) {
+            mutableUi.value = mutableUi.value.copy(message = "No se reemplazó la semana.")
+            return@operation
+        }
         val decision = app.proposals.approve(id, replaceWeek = replacing)
         val week = decision.weekName ?: "La semana"
         val message = if (decision.replacedWeek) "$week aprobada: reemplaza la anterior" + when (decision.deletedRecords) {

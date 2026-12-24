@@ -59,7 +59,7 @@ internal fun DecisionBar(evaluation: ProposalEvaluation, replacing: Boolean, ena
     ActionBar {
         Text(when {
             // Says how many recorded sessions are deleted with the saved week.
-            replacing && blocks == 0 -> evaluation.issues.firstOrNull { it.code == "WEEK_REPLACEMENT" }?.plain ?: "Reemplaza la semana guardada. No se puede deshacer."
+            replacing && blocks == 0 -> evaluation.issues.firstOrNull { it.code == "WEEK_REPLACEMENT" }?.plain ?: "Reemplaza la semana guardada. Antes se guarda una copia de todos tus datos."
             exists && blocks == 1 -> "Esta semana ya está guardada con otro contenido."
             blocks > 0 -> if (blocks == 1) "No se puede aprobar: hay 1 bloqueo por resolver." else "No se puede aprobar: hay $blocks bloqueos por resolver."
             else -> "Al aprobarla se añade a tu programa. Lo demás no cambia."

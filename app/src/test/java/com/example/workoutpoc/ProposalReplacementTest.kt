@@ -104,13 +104,13 @@ class ProposalReplacementTest {
             return e.proposals.evaluate(e.importReplacement(), replacing = true).warnings.single { it.code == "WEEK_REPLACEMENT" }.plain
         }
         val week = program.blockBase().weeks.single { it.id == "week-two" }.name
-        assertEquals("Reemplaza $week y borra las 5 sesiones registradas en sus 2 intentos. No se puede deshacer.", notice(5, 2))
-        assertEquals("Reemplaza $week y borra la única sesión registrada en sus 3 intentos. No se puede deshacer.", notice(1, 3))
-        assertEquals("Reemplaza $week, que no tiene sesiones registradas en ninguno de sus 2 intentos. No se puede deshacer.", notice(0, 2))
+        assertEquals("Reemplaza $week y borra las 5 sesiones registradas en sus 2 intentos. Antes se guarda una copia de todos tus datos.", notice(5, 2))
+        assertEquals("Reemplaza $week y borra la única sesión registrada en sus 3 intentos. Antes se guarda una copia de todos tus datos.", notice(1, 3))
+        assertEquals("Reemplaza $week, que no tiene sesiones registradas en ninguno de sus 2 intentos. Antes se guarda una copia de todos tus datos.", notice(0, 2))
         // A week trained once does not talk about attempts.
-        assertEquals("Reemplaza $week y borra sus 5 sesiones registradas. No se puede deshacer.", notice(5, 1))
-        assertEquals("Reemplaza $week y borra su sesión registrada. No se puede deshacer.", notice(1, 1))
-        assertEquals("Reemplaza $week, que no tiene sesiones registradas. No se puede deshacer.", notice(0, 1))
+        assertEquals("Reemplaza $week y borra sus 5 sesiones registradas. Antes se guarda una copia de todos tus datos.", notice(5, 1))
+        assertEquals("Reemplaza $week y borra su sesión registrada. Antes se guarda una copia de todos tus datos.", notice(1, 1))
+        assertEquals("Reemplaza $week, que no tiene sesiones registradas. Antes se guarda una copia de todos tus datos.", notice(0, 1))
     }
 
     @Test fun `a failed deletion restores the previous week and approves nothing`() = runTest {

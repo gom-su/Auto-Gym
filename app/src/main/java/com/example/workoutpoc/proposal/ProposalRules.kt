@@ -144,7 +144,7 @@ object ProposalRules {
                             0 -> if (repeated) ", que no tiene sesiones registradas en ninguno de sus $replacedAttempts intentos." else ", que no tiene sesiones registradas."
                             1 -> if (repeated) " y borra la única sesión registrada en sus $replacedAttempts intentos." else " y borra su sesión registrada."
                             else -> if (repeated) " y borra las $replacedRecords sesiones registradas en sus $replacedAttempts intentos." else " y borra sus $replacedRecords sesiones registradas."
-                        }) + " No se puede deshacer.")
+                        }) + " Antes se guarda una copia de todos tus datos.")
                     differences += "Sustituye la semana ${existing.name} guardada."
                     val applied = appliedReplacement(proposal, program!!)
                     try { ProgramCodec.validate(applied) } catch (e: ProgramValidationException) {

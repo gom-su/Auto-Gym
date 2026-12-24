@@ -80,6 +80,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     fun confirmRestore() {
         val review = ui.value.review ?: return
         runOperation {
+            if (!app.copyGuard.allows(CopiedAction.Restore)) throw BackupException("No se restauró nada. Tus datos siguen como estaban.")
             withContext(Dispatchers.IO) { app.backups.restore(review.backup.data, review.current) }
             mutableUi.value = mutableUi.value.copy(review = null, message = "Respaldo restaurado correctamente.",
                 restoreGeneration = ui.value.restoreGeneration + 1)
