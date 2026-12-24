@@ -109,7 +109,7 @@ private fun SetAsideDialog(parts: List<DataPart>, folder: String, onCancel: () -
 /** On the backup screen while [parts] cannot be read, instead of an error that would ask to export by hand: that fails too. */
 @Composable
 fun NoCopiesMeanwhile(parts: List<DataPart>, onRescue: () -> Unit) = Banner(
-    "Hasta entonces no se hacen copias ni se puede exportar, porque quedarían incompletas. Las que ya tienes se conservan.",
+    "Mientras tanto no se hacen copias ni se puede exportar, porque quedarían incompletas. Las que ya tienes se conservan.",
     title = cannotRead(parts), tone = Tone.Warning, action = { TextButton(onClick = onRescue) { Text("Ver qué hacer") } })
 
 /** In the review of a backup: what it is about to replace without having been able to read it. */

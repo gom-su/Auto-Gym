@@ -88,8 +88,9 @@ class DamagedFileDeviceTest {
         // The damaged file is where the message says.
         fun kept(what: String) = "/sdcard/Download/Auto-Gym/" + Regex("auto-gym-$what-\\S+\\.json").find(done!!.text)!!.value
         assertEquals(damaged.decodeToString(), device.executeShellCommand("cat ${kept("ilegible")}"))
-        // So is what was fine and got replaced.
-        assertEquals(data.copy(workout = WorkoutState()), runBlocking { BackupCodec.decode(device.executeShellCommand("cat ${kept("resto")}")) }.data)
+        // So is what was fine and got replaced. Opening Progreso had already filled the exercise catalogue.
+        val fine = runBlocking { BackupCodec.decode(device.executeShellCommand("cat ${kept("resto")}")) }.data
+        assertEquals(data.copy(workout = WorkoutState(), exercises = fine.exercises), fine)
         for (what in listOf("ilegible", "resto")) device.executeShellCommand("rm ${kept(what)}")
 
         device.pressBack(); device.pressBack()
