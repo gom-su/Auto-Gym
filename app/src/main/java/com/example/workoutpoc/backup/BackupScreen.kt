@@ -73,6 +73,6 @@ private fun AutomaticCopyCard(status: AutomaticCopyStatus) = ContentCard {
         status.checked -> Text("Esta instalación todavía no ha hecho ninguna copia.", style = MaterialTheme.typography.bodyMedium)
     }
     SupportingText("Se hace una al terminar un entrenamiento y antes de borrar o reemplazar datos. Se conservan al menos las últimas cinco.")
-    SupportingText(if (shared) "Si reinstalaste la app, en Descargas → Auto-Gym puede haber copias anteriores. La fecha del nombre indica cuál es la más reciente; las que no tienen fecha son más antiguas."
+    SupportingText(if (shared) "Si reinstalaste la app, en Descargas → Auto-Gym puede haber copias anteriores. La fecha del nombre indica cuál es la más reciente. Las que no la llevan son de versiones anteriores: al elegir una verás de cuándo es, antes de restaurar."
         else "Android borra la carpeta de la app al desinstalarla. Para conservar una copia, expórtala desde aquí.")
 }

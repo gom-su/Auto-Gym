@@ -25,7 +25,7 @@ Nothing is written when the last copy already holds the same data, or when there
 
 **After a reinstall** Android no longer lets the app see the files of the earlier install. They stay in the folder, the app never touches them, and the new ones have other names. The screen says that they may be there and that the date in the name tells which is the latest.
 
-**The single file of earlier versions**, `auto-gym-respaldo-automatico.json`, is renamed with the date of its content the first time the new version starts, and from then on it is one more copy. Only the files of the current install can be renamed. One left by an earlier install keeps its name, and the screen says that files without a date are older.
+**The single file of earlier versions**, `auto-gym-respaldo-automatico.json`, is renamed with the date of its content the first time the new version starts, and from then on it is one more copy. Only the files of the current install can be renamed. One left by an earlier install keeps its name. The screen says that such files come from earlier versions, and choosing one shows its date before anything is restored.
 
 On Android 8 and 9 the folder is `Android/data/com.example.workoutpoc/files/Download/Auto-Gym/`, with the same rules. Android deletes it with the app: a manual export to Downloads survives uninstallation on those versions.
 

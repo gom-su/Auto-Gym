@@ -153,7 +153,7 @@ internal class AutomaticCopies(
             true
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
-            mutableStatus.value = mutableStatus.value.copy(error = FAILED)
+            mutableStatus.value = mutableStatus.value.run { copy(error = if (last == null) FAILED else "$FAILED Las anteriores se conservan.") }
             throw e
         }
     }
@@ -221,6 +221,6 @@ internal class AutomaticCopies(
     private companion object {
         val CREATED_AT = Regex(""""createdAt":"([^"]+)"""")
         const val UNREADABLE = "No se pudo leer la carpeta de las copias automáticas."
-        const val FAILED = "La última copia automática falló. Las anteriores se conservan. Puedes exportar una desde aquí."
+        const val FAILED = "La última copia automática falló. Puedes exportar una desde aquí."
     }
 }
