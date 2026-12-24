@@ -578,8 +578,9 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             workoutApp.safely {
                 val repo = workoutApp.repository
-                repo.restore()
-                if (repo.state.value.phase == Phase.Idle) repo.dispatch(repo.state.value.command(WorkoutEvent.StartWorkout))
+                repo.restoreReadable()
+                // A session in progress goes on while the history cannot be read; no other starts until it can be archived there.
+                if (repo.state.value.phase == Phase.Idle) { repo.restore(); repo.dispatch(repo.state.value.command(WorkoutEvent.StartWorkout)) }
                 if (repo.state.value.phase.inProgress) {
                     startWorkoutService(mode)
                     if (notificationEnabled) message = if (mode == WorkoutOverlayService.SHOW)

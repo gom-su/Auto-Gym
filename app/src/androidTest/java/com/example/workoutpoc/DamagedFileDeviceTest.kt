@@ -2,6 +2,7 @@ package com.example.workoutpoc
 
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -70,7 +71,9 @@ class DamagedFileDeviceTest {
         // The picker opens where it was last used; the newest file is at the top of both Recent and Downloads.
         if (!device.wait(Until.hasObject(By.text(BACKUP)), 5_000)) {
             device.wait(Until.findObject(By.desc("Show roots")), 5_000)?.click()
-            device.pickerClick("Downloads")
+            device.wait(Until.hasObject(By.text("Open from")), 5_000); SystemClock.sleep(500)
+            // Inside a folder of Downloads the path at the top says so too: the drawer's entry is below it.
+            device.findObjects(By.text("Downloads")).maxBy { it.visibleBounds.top }.click()
         }
         device.pickerClick(BACKUP)
         assertNotNull(device.awaitFresh(By.text("Revisar respaldo"), 10_000))

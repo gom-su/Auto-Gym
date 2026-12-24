@@ -50,7 +50,6 @@ data class DeviceSnapshot(val data: BackupData, val unreadable: Map<DataPart, Un
     val blocking: List<DataPart> get() = unreadable.filter { (part, document) -> part != DataPart.SYNC && document.problem != ReadProblem.DAMAGED }.keys.sorted()
 }
 
-
 /**
  * Validates everything before writing; failed restores undo attempted writes in reverse order.
  *
