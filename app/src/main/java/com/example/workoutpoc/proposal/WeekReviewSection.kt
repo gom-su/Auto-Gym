@@ -132,16 +132,19 @@ fun CommentNote(comment: ReviewedComment) {
     }
 }
 
-/** One day of the week: every exercise once, with its change, and the rest of the prescription quiet beside it. */
+/**
+ * One day of the week: every exercise once, with its change, and the rest of the prescription quiet beside it. In a week
+ * the plan marks as [deload], what goes down needs no reason of the agent.
+ */
 @Composable
-fun DayReviewCard(day: ReviewedDay, compared: Boolean, targets: Map<String, BringIntoViewRequester> = emptyMap(), onAsk: ((String) -> Unit)? = null) {
+fun DayReviewCard(day: ReviewedDay, compared: Boolean, targets: Map<String, BringIntoViewRequester> = emptyMap(), onAsk: ((String) -> Unit)? = null, deload: Boolean = false) {
     ContentCard {
         Text(day.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         day.comments.forEach { CommentNote(it) }
         day.notices.forEach { NoticeNote(it, targets[it.dayId]?.let { t -> Modifier.bringIntoViewRequester(t) } ?: Modifier) }
         day.exercises.forEachIndexed { i, ex ->
             if (i > 0) RowDivider(compared)
-            ExerciseReviewRow(ex, compared, targets[ex.id]?.let { t -> Modifier.bringIntoViewRequester(t) } ?: Modifier, onAsk)
+            ExerciseReviewRow(ex, compared, targets[ex.id]?.let { t -> Modifier.bringIntoViewRequester(t) } ?: Modifier, onAsk, deload)
         }
         CardioReviewRow(day, compared, divided = day.exercises.isNotEmpty())
     }
@@ -176,7 +179,7 @@ private fun RowDivider(compared: Boolean) =
  * prescription, the agent's words in full and what the device has recorded.
  */
 @Composable
-private fun ExerciseReviewRow(ex: ReviewedExercise, compared: Boolean, modifier: Modifier, onAsk: ((String) -> Unit)?) {
+private fun ExerciseReviewRow(ex: ReviewedExercise, compared: Boolean, modifier: Modifier, onAsk: ((String) -> Unit)?, deload: Boolean) {
     var open by rememberSaveable(ex.id) { mutableStateOf(false) }
     val change = ex.change
     val removed = change?.direction == Direction.REMOVED
@@ -198,7 +201,7 @@ private fun ExerciseReviewRow(ex: ReviewedExercise, compared: Boolean, modifier:
                     else -> Unit
                 }
                 change?.let { ValueChanges(it.values) }
-                change?.unitNote?.let { SupportingText(it) }
+                change?.loadNote?.let { SupportingText(it) }
                 ex.sets.forEach { SetGroupLine(it) }
                 if (removed) change.before.forEach { SupportingText(unbroken("Antes: $it")) }
                 val reason = ex.reason
@@ -208,7 +211,7 @@ private fun ExerciseReviewRow(ex: ReviewedExercise, compared: Boolean, modifier:
                         maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
                     ex.reasonOnDay != null -> SupportingText("Mismo motivo que en ${ex.reasonOnDay}.")
                     // The rule about missing reasons says it already when it is on.
-                    change != null && !change.onlyUnit && ex.notices.none { it.code == "UNEXPLAINED_CHANGE" } -> SupportingText("Sin motivo del agente.")
+                    change != null && !change.onlyUnit && !(deload && change.direction == Direction.DOWN) && ex.notices.none { it.code == "UNEXPLAINED_CHANGE" } -> SupportingText("Sin motivo del agente.")
                 }
             }
         }

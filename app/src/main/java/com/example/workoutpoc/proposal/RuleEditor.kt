@@ -31,7 +31,7 @@ internal fun RuleEditor(rules: RuleSettings, enabled: Boolean, onSave: (RuleSett
                 SeverityRow("Carga en otra unidad", edited.unitChange) { edited = edited.copy(unitChange = it) }
                 SeverityRow("Series al fallo (RIR 0)", edited.rirZero) { edited = edited.copy(rirZero = it) }
                 SeverityRow("Ejercicio que no tienes registrado", edited.newExercise) { edited = edited.copy(newExercise = it) }
-                SeverityRow("Cambio sin motivo del agente", edited.unexplainedChange) { edited = edited.copy(unexplainedChange = it) }
+                SeverityRow("Cambio sin motivo o carga sin convertir", edited.unexplainedChange) { edited = edited.copy(unexplainedChange = it) }
                 SeverityRow("Distinto de lo que pide tu plan", edited.outlineTargets) { edited = edited.copy(outlineTargets = it) }
             }
         }

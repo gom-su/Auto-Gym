@@ -89,9 +89,15 @@ object ProposalExplain {
             fun change(kind: ChangeKind, summary: String) { out += ExplainedChange(kind, id, name, summary, evidence(id), reason(name, id)) }
             val sb = sets(b); val sa = sets(a)
             if (sa != sb) change(if (sa > sb) ChangeKind.INCREASE else ChangeKind.REDUCTION, "$name: series $sb → $sa (${pct(sb.toDouble(), sa.toDouble())}).")
-            val loadsB = b.flatMap { it.workSets() }.mapNotNull { it.load }.groupBy { it.unit to it.basis }.mapValues { (_, l) -> l.maxOf { it.value } }
-            val loadsA = a.flatMap { it.workSets() }.mapNotNull { it.load }.groupBy { it.unit to it.basis }.mapValues { (_, l) -> l.maxOf { it.value } }
-            loadsA.forEach { (key, v) ->
+            val loadsB = topLoads(b.flatMap { it.workSets() }.map { it.load })
+            val loadsA = topLoads(a.flatMap { it.workSets() }.map { it.load })
+            // Between kg and lb the real weight decides; the same weight in the other unit is not a change.
+            val switches = unitSwitches(loadsB, loadsA)
+            switches.filter { it.sign != 0 }.forEach { s ->
+                change(if (s.sign > 0) ChangeKind.INCREASE else ChangeKind.REDUCTION,
+                    "$name: carga máxima ${s.from.value.fmt()} ${s.from.unit} ${s.from.basis} → ${s.to.value.fmt()} ${s.to.unit} ${s.to.basis} (${pct(s.from.kilograms, s.to.kilograms)}).")
+            }
+            loadsA.filterKeys { key -> switches.none { it.covers(key) } }.forEach { (key, v) ->
                 val old = loadsB[key] ?: return@forEach
                 if (old != v) change(if (v > old) ChangeKind.INCREASE else ChangeKind.REDUCTION,
                     "$name: carga máxima ${old.fmt()} → ${v.fmt()} ${key.first} ${key.second} (${pct(old, v)}).")

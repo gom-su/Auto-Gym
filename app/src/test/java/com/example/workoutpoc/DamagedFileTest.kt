@@ -65,10 +65,13 @@ class DamagedFileTest {
         override val folder = "Descargas"
         val documents = mutableMapOf<DataPart, ByteArray>()
         var lastBackup = false
+        /** As it reads back from its own file. */
+        var healthy: BackupData? = null
         var failure: Exception? = null
-        override suspend fun keep(documents: Map<DataPart, ByteArray>, withLastBackup: Boolean): KeptCopies {
+        override suspend fun keep(documents: Map<DataPart, ByteArray>, healthy: BackupData?, withLastBackup: Boolean): KeptCopies {
             failure?.let { throw it }
             this.documents += documents; lastBackup = withLastBackup
+            this.healthy = healthy?.let { BackupCodec.decode(BackupCodec.encode(it, java.time.Instant.EPOCH, BackupApp("1.0.1", 2))).data }
             return KeptCopies("Descargas", documents.keys.map { it.slug })
         }
     }
@@ -173,6 +176,7 @@ class DamagedFileTest {
             assertNotNull(device.backup.setAside(reviewed))
             assertArrayEquals(damaged, device.copies.documents.getValue(part))
             assertEquals(part != DataPart.SYNC, device.copies.lastBackup)
+            assertNull("nothing healthy is replaced", device.copies.healthy)
             assertEquals("$part $name", listOf(part), device.written)
             assertEquals("$part $name", before - part, device.bytes() - part)
             assertEquals(emptyMap<DataPart, ReadProblem>(), device.health.problems.value)
@@ -192,10 +196,16 @@ class DamagedFileTest {
             val damaged = dir.damage(part)
             val device = Device(dir)
             val keys = device.bytes().getValue(DataPart.SYNC)
-            assertNotNull(device.backup.restore(backup, device.backup.inspect()))
+            val reviewed = device.backup.inspect()
+            assertNotNull(device.backup.restore(backup, reviewed))
             assertEquals(setOf(part), device.copies.documents.keys)
             assertArrayEquals(damaged, device.copies.documents.getValue(part))
             assertFalse(device.copies.lastBackup)
+            // What was fine is replaced too, so it is kept as well: everything but the damaged part.
+            val section = BackupCodec.sections.single { it.part == part }
+            assertEquals("$part", reviewed.data, device.copies.healthy)
+            for (other in BackupCodec.sections) assertArrayEquals("$part $other",
+                other.document(if (other === section) BackupData() else data), other.document(device.copies.healthy!!))
             assertEquals("$part", backup, device.onDisk())
             assertEquals("$part", backup, device.backup.snapshot())
             assertEquals(emptyMap<DataPart, ReadProblem>(), device.health.problems.value)

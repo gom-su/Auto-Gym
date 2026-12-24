@@ -13,6 +13,8 @@ import kotlinx.serialization.json.JsonObject
 internal class GenerationConversation(
     private val chat: AgentChat,
     private val packageName: String,
+    /** What an accepted package may still have wrong. It is asked about once, if there is a correction left, and never refuses the package. */
+    private val doubts: suspend (ExchangePackage) -> List<String> = { emptyList() },
     private val accept: suspend (ExchangePackage) -> ExchangePackage
 ) {
     private var questionRounds = 0
@@ -26,6 +28,8 @@ internal class GenerationConversation(
     private suspend fun read(reply: AgentReply): GenerationStep {
         if (reply.truncated) throw AgentException("La respuesta de Claude se cortó antes de terminar. No se guardó nada; reintenta.")
         val problems = mutableListOf<String>()
+        var accepted: ExchangePackage? = null
+        var doubted = emptyList<String>()
         val json = extractJson(reply.text)
         val root = json?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
         when {
@@ -42,8 +46,16 @@ internal class GenerationConversation(
             else -> try {
                 val pkg = ExchangeCodec.decode(json)
                 if (pkg.type.name != packageName) throw ProgramValidationException("Se esperaba un paquete de tipo $packageName o un objeto con questions.")
-                return GenerationStep.Proposal(accept(pkg))
+                accepted = accept(pkg)
+                doubted = doubts(accepted)
             } catch (e: ProgramValidationException) { problems += e.message ?: "El paquete no es válido." }
+        }
+        accepted?.let { pkg ->
+            if (doubted.isEmpty() || repairs >= MAX_REPAIRS) return GenerationStep.Proposal(pkg)
+            repairs++
+            // It could already be reviewed as it was, so an answer that is not a better one does not lose it.
+            val second = try { read(chat.send(WeekPrompts.recheck(doubted))) } catch (_: AgentException) { null }
+            return second as? GenerationStep.Proposal ?: GenerationStep.Proposal(pkg)
         }
         if (repairs >= MAX_REPAIRS) throw AgentException("Claude devolvió una respuesta que la app no acepta: ${problems.first()} No se guardó nada.")
         repairs++

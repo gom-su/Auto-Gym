@@ -1,136 +1,65 @@
 package com.example.workoutpoc.backup
 
-import android.content.ContentUris
-import android.content.ContentValues
 import android.content.Context
-import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
-import androidx.annotation.RequiresApi
 import com.example.workoutpoc.data.DataPart
 import com.example.workoutpoc.data.DeviceDocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileNotFoundException
-import java.io.IOException
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Where the damaged documents were left before replacing them: the files [names] of [folder]. [lastBackup] is the file next to
- * them with the last automatic backup, and [keysInside] that the pairing keys were among them, whose copy stays inside the app.
+ * Where the damaged documents were left before replacing them: the files [names] of [folder]. Next to them can be [healthy], a
+ * backup of all that was fine, or [lastBackup], the last automatic copy. [keysInside]: the pairing keys were among the damaged
+ * documents, and their copy stays inside the app.
  */
-data class KeptCopies(val folder: String, val names: List<String>, val lastBackup: String? = null, val keysInside: Boolean = false)
+data class KeptCopies(val folder: String, val names: List<String>, val healthy: String? = null, val lastBackup: String? = null,
+                      val keysInside: Boolean = false)
 
-/** Keeps the damaged documents out of the way of a rescue. It either keeps all of them or fails. */
+/** Keeps out of the way of a rescue what it is about to replace. It either keeps all of it or fails. */
 interface DamagedCopies {
     /** As the person finds it. */
     val folder: String
     /**
-     * [withLastBackup]: without a restore, the next automatic backup no longer has what was damaged, so the last one that
-     * does is set apart under a name that automatic backups never replace.
+     * [healthy]: what a restore replaces besides the damaged [documents]. No full copy of the device can be made then, so this
+     * one is a backup without those parts, under a name that does not pass for a complete one.
+     * [withLastBackup]: without a restore, the next automatic copies no longer have what was damaged, so the last one that does
+     * is set apart under a name that they never remove.
      */
-    suspend fun keep(documents: Map<DataPart, ByteArray>, withLastBackup: Boolean): KeptCopies
+    suspend fun keep(documents: Map<DataPart, ByteArray>, healthy: BackupData?, withLastBackup: Boolean): KeptCopies
 }
 
-/** In the folder of the automatic backups: Descargas since Android 10, and the app's own external folder before. */
+/** In the folder of the automatic copies, with other names. */
 internal class DeviceDamagedCopies(private val context: Context) : DamagedCopies {
-    private val shared = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaFolder() else AppFolder()
-    override val folder get() = shared.label
+    private val storage = copyStorage(context)
+    override val folder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "Descargas → Auto-Gym"
+        else "Android/data/${context.packageName}/files/Download/Auto-Gym"
 
-    override suspend fun keep(documents: Map<DataPart, ByteArray>, withLastBackup: Boolean): KeptCopies = withContext(Dispatchers.IO) {
+    override suspend fun keep(documents: Map<DataPart, ByteArray>, healthy: BackupData?, withLastBackup: Boolean): KeptCopies = withContext(Dispatchers.IO) {
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-        val undo = mutableListOf<() -> Unit>()
+        val inside = File(context.filesDir, "rescued").resolve("auto-gym-ilegible-${DataPart.SYNC.slug}-$stamp.json")
+        val published = mutableListOf<String>()
+        fun publish(what: String, bytes: ByteArray) = "auto-gym-$what-$stamp.json".also { storage.publish(it, bytes); published += it }
         try {
-            val names = documents.filterKeys { it != DataPart.SYNC }.map { (part, bytes) ->
-                "auto-gym-ilegible-${part.slug}-$stamp.json".also { undo += shared.save(it, bytes) }
-            }
-            documents[DataPart.SYNC]?.let { bytes ->
-                val inside = File(context.filesDir, "rescued").apply { mkdirs() }.resolve("auto-gym-ilegible-${DataPart.SYNC.slug}-$stamp.json")
-                DeviceDocumentFile(inside).write(bytes)
-                undo += { inside.delete() }
-            }
-            val backup = if (withLastBackup) shared.newestBackup()?.let { bytes ->
-                "auto-gym-anterior-$stamp.json".also { undo += shared.save(it, bytes) }
-            } else null
-            KeptCopies(shared.label, names, backup, DataPart.SYNC in documents)
+            val names = documents.filterKeys { it != DataPart.SYNC }.map { (part, bytes) -> publish("ilegible-${part.slug}", bytes) }
+            documents[DataPart.SYNC]?.let { inside.parentFile!!.mkdirs(); DeviceDocumentFile(inside).write(it) }
+            KeptCopies(folder, names,
+                healthy?.let { publish("resto", BackupCodec.encode(it, Instant.now(), context.installedBackupApp()).encodeToByteArray()) },
+                if (withLastBackup) storage.list().lastCopy()?.let { publish("anterior", storage.read(it)) } else null,
+                DataPart.SYNC in documents)
         } catch (failure: Exception) {
-            undo.forEach { try { it() } catch (cleanup: Exception) { failure.addSuppressed(cleanup) } }
+            try {
+                inside.delete()
+                storage.list().filter { it.name in published }.forEach(storage::delete)
+            } catch (cleanup: Exception) { failure.addSuppressed(cleanup) }
             throw failure
         }
     }
-
-    private interface Folder {
-        val label: String
-        /** Saves and reads back; returns how to take it back. */
-        fun save(name: String, bytes: ByteArray): () -> Unit
-        fun newestBackup(): ByteArray?
-    }
-
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private inner class MediaFolder : Folder {
-        private val resolver = context.contentResolver
-        private val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        private val path = "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER/"
-        override val label = "Descargas → $FOLDER"
-
-        override fun save(name: String, bytes: ByteArray): () -> Unit {
-            val uri = resolver.insert(collection, ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, path)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }) ?: throw IOException("No file in Downloads")
-            val delete = { resolver.delete(uri, null, null); Unit }
-            try {
-                (resolver.openOutputStream(uri, "w") ?: throw IOException("No output stream")).use { it.write(bytes) }
-                if (!bytes.contentEquals(read(uri))) throw IOException("The copy does not read back as written")
-                if (resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) != 1)
-                    throw IOException("The copy was not published")
-            } catch (failure: Exception) {
-                try { delete() } catch (cleanup: Exception) { failure.addSuppressed(cleanup) }
-                throw failure
-            }
-            return delete
-        }
-
-        override fun newestBackup(): ByteArray? {
-            val uri = resolver.query(collection, arrayOf(MediaStore.MediaColumns._ID),
-                "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
-                arrayOf(path, context.packageName, "%$BACKUP%"), "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")
-                ?.use { if (it.moveToFirst()) ContentUris.withAppendedId(collection, it.getLong(0)) else null } ?: return null
-            // Deleted with a file manager: there is nothing to set apart.
-            return try { read(uri) } catch (_: FileNotFoundException) { null }
-        }
-
-        private fun read(uri: Uri): ByteArray = (resolver.openInputStream(uri) ?: throw IOException("No input stream")).use { it.readBytes() }
-    }
-
-    private inner class AppFolder : Folder {
-        override val label = "Android/data/${context.packageName}/files/Download/$FOLDER"
-        private fun directory(): File {
-            val downloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: throw IOException("No external storage")
-            return File(downloads, FOLDER).also { if (!it.mkdirs() && !it.isDirectory) throw IOException("No folder for the copies") }
-        }
-
-        override fun save(name: String, bytes: ByteArray): () -> Unit {
-            val file = File(directory(), name)
-            try {
-                file.outputStream().use { it.write(bytes); it.fd.sync() }
-                if (!bytes.contentEquals(file.readBytes())) throw IOException("The copy does not read back as written")
-            } catch (failure: Exception) { file.delete(); throw failure }
-            return { file.delete() }
-        }
-
-        override fun newestBackup(): ByteArray? = directory().listFiles { file -> file.isFile && BACKUP in file.name }
-            ?.maxByOrNull { it.lastModified() }?.readBytes()
-    }
-
-    private companion object {
-        const val FOLDER = "Auto-Gym"
-        /** In the name of every automatic backup, and in none of the copies kept here. */
-        const val BACKUP = "respaldo"
-    }
 }
+
+/** The last automatic copy, also when it still has the name of earlier versions. */
+internal fun List<StoredCopy>.lastCopy(): StoredCopy? =
+    filter { CopyName.time(it.name) != null }.maxByOrNull { it.name } ?: filter { CopyName.isUndated(it.name) }.maxByOrNull { it.modifiedMillis }

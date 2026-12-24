@@ -25,6 +25,10 @@ import java.util.Locale
 internal fun amountText(value: Double): String =
     BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',')
 
+/** A converted weight, only to give an idea of it: whole, or with one decimal below 10. */
+internal fun roundedText(value: Double): String =
+    amountText(BigDecimal.valueOf(value).setScale(if (value < 10) 1 else 0, RoundingMode.HALF_UP).toDouble())
+
 /** Unit and basis of a load, for after the number. The total weight is the ordinary case, so it is not spelled out. */
 internal fun unitText(unit: LoadUnit, basis: LoadBasis): String = when (unit) {
     LoadUnit.KG, LoadUnit.LB -> (if (unit == LoadUnit.KG) "kg" else "lb") + when (basis) {

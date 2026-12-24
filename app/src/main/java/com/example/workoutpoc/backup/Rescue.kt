@@ -5,9 +5,13 @@ import com.example.workoutpoc.data.DataPart.*
 import com.example.workoutpoc.data.ReadProblem
 import com.example.workoutpoc.data.cannotRead
 import com.example.workoutpoc.data.spanishList
+import com.example.workoutpoc.history.ShortDate
+import com.example.workoutpoc.history.TimeOfDay
 import com.example.workoutpoc.navigation.Destination
 import com.example.workoutpoc.navigation.ProgressSection
 import com.example.workoutpoc.navigation.Tab
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * What a screen is made of: without one of these it would pass a part that cannot be read for an empty one, so it says so
@@ -87,5 +91,16 @@ val DataPart.loss: String get() = when (this) {
 /** Where the copies of the damaged files are, for the message after a rescue. */
 fun KeptCopies.summary(): String = listOfNotNull(
     if (names.isEmpty()) null else "${if (names.size == 1) "La copia del archivo dañado está" else "Las copias de los archivos dañados están"} en $folder: ${names.spanishList()}.",
+    healthy?.let { "Lo que estaba bien antes de restaurar también se guardó, como $it." },
     if (keysInside) "La copia de las claves se queda dentro de la app, porque dan acceso a tu servidor." else null,
-    lastBackup?.let { "Tu último respaldo automático también se guardó aparte, como $it." }).joinToString(" ")
+    lastBackup?.let { "Tu última copia automática, de antes del daño, también se guardó aparte, como $it." }).joinToString(" ")
+
+/** Which file to look for. The ones of an earlier install are in the folder too, but the app can no longer see them. */
+fun AutomaticCopyStatus.whereToLook(folder: String): String {
+    val at = last?.let { Instant.ofEpochMilli(it.madeAtMillis).atZone(ZoneId.systemDefault()) }
+    return when {
+        last != null && at != null -> "Tu última copia automática es del ${ShortDate.format(at)}, ${TimeOfDay.format(at)}. Está en $folder con el nombre «${last.name}»."
+        checked -> "Esta instalación todavía no ha hecho ninguna copia automática. Si reinstalaste la app, puede haber anteriores en $folder."
+        else -> "Las copias automáticas están en $folder."
+    }
+}

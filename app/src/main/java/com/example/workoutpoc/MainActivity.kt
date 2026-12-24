@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
      */
     @Composable
     private fun Screens() {
+        com.example.workoutpoc.backup.CopyFailedDialog(workoutApp.copyGuard)
         val nav = rememberAppNavigator()
         val backupUi by backupModel.ui.collectAsStateWithLifecycle()
         val rescueUi by rescueModel.ui.collectAsStateWithLifecycle()
@@ -176,7 +177,8 @@ class MainActivity : ComponentActivity() {
                 when (top) {
                     Destination.Plans -> planModel.refresh(); Destination.Proposals -> proposalModel.refresh()
                     Destination.Questions -> questionsModel.refresh(); Destination.Stagnation -> stagnationModel.refresh()
-                    Destination.Generate, Destination.Settings -> generateModel.refresh(); else -> Unit
+                    Destination.Generate, Destination.Settings -> generateModel.refresh()
+                    Destination.Backup, Destination.Rescue -> workoutApp.backupExporter.refreshAutomatic(); else -> Unit
                 }
             }
             CompositionLocalProvider(LocalBackLabel provides nav.backLabel()) {
@@ -297,16 +299,19 @@ class MainActivity : ComponentActivity() {
         when (top) {
             Destination.Backup -> {
                 val backupUi by backupModel.ui.collectAsStateWithLifecycle()
-                val automaticError by workoutApp.backupExporter.automaticError.collectAsStateWithLifecycle()
+                val automatic by workoutApp.backupExporter.automatic.collectAsStateWithLifecycle()
                 com.example.workoutpoc.backup.BackupScreen(backupUi, nav::back,
                     { backupModel.prepareExport { backupDestination.launch(it) } },
                     { backupFile.launch(arrayOf("*/*")) }, backupModel::cancelReview, backupModel::confirmRestore,
-                    automaticError = automaticError, copiesFolder = rescueModel.folder)
+                    automatic = automatic, copiesFolder = rescueModel.folder,
+                    unreadable = (rescueModel.problems.collectAsStateWithLifecycle().value.keys - DataPart.SYNC).sorted(),
+                    onRescue = { nav.open(Destination.Rescue) })
             }
             Destination.Rescue -> {
                 val rescueUi by rescueModel.ui.collectAsStateWithLifecycle()
                 val problems by rescueModel.problems.collectAsStateWithLifecycle()
-                RescueScreen(problems, rescueUi, rescueModel.folder, nav::back, rescueModel::retry, { backupFile.launch(arrayOf("*/*")) },
+                RescueScreen(problems, rescueUi, rescueModel.folder, workoutApp.backupExporter.automatic.collectAsStateWithLifecycle().value,
+                    nav::back, rescueModel::retry, { backupFile.launch(arrayOf("*/*")) },
                     rescueModel::review, rescueModel::cancel, rescueModel::setAside)
             }
             Destination.Session -> SessionScreen(nav, state, ready, error)

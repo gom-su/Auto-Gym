@@ -37,8 +37,8 @@ fun UnavailableScreen(title: String, parts: List<DataPart>, onBack: () -> Unit, 
  * of the damaged file is out of the way. What another version wrote, or the phone did not deliver, is only explained.
  */
 @Composable
-fun RescueScreen(problems: Map<DataPart, ReadProblem>, ui: RescueUiState, folder: String, onBack: () -> Unit, onRetry: () -> Unit,
-                 onChooseBackup: () -> Unit, onReview: () -> Unit, onCancel: () -> Unit, onSetAside: () -> Unit) {
+fun RescueScreen(problems: Map<DataPart, ReadProblem>, ui: RescueUiState, folder: String, automatic: AutomaticCopyStatus,
+                 onBack: () -> Unit, onRetry: () -> Unit, onChooseBackup: () -> Unit, onReview: () -> Unit, onCancel: () -> Unit, onSetAside: () -> Unit) {
     val damaged = problems.filterValues { it == ReadProblem.DAMAGED }.keys.sorted()
     // A backup has no pairing keys, and it would overwrite whatever else cannot be read.
     val restorable = damaged.any { it != DataPart.SYNC }
@@ -67,7 +67,8 @@ fun RescueScreen(problems: Map<DataPart, ReadProblem>, ui: RescueUiState, folder
         }
         if (restorable) {
             item { SectionHeader("Si tienes un respaldo") }
-            item { SupportingText("Reemplaza todos tus datos por los del archivo, también los que están bien. Verás la comparación antes de confirmar. Los respaldos automáticos están en $folder.") }
+            item { SupportingText("Reemplaza todos tus datos por los del archivo, también los que están bien. Verás la comparación antes de confirmar.") }
+            item { SupportingText(automatic.whereToLook(folder)) }
             if (inTheWay.isEmpty()) item { PrimaryAction("Elegir respaldo", onChooseBackup, enabled = !ui.busy, icon = AppIcons.Upload) }
             else item { Banner("Primero hay que poder leer ${inTheWay.map { it.label }.spanishList()}: un respaldo también reemplazaría esos datos, que no están dañados.", tone = Tone.Warning) }
         }
@@ -105,12 +106,18 @@ private fun SetAsideDialog(parts: List<DataPart>, folder: String, onCancel: () -
     confirmButton = { QuietAction("Sí, seguir sin estos datos", onConfirm, destructive = true) },
     dismissButton = { QuietAction("Cancelar", onCancel) })
 
+/** On the backup screen while [parts] cannot be read, instead of an error that would ask to export by hand: that fails too. */
+@Composable
+fun NoCopiesMeanwhile(parts: List<DataPart>, onRescue: () -> Unit) = Banner(
+    "Hasta entonces no se hacen copias ni se puede exportar, porque quedarían incompletas. Las que ya tienes se conservan.",
+    title = cannotRead(parts), tone = Tone.Warning, action = { TextButton(onClick = onRescue) { Text("Ver qué hacer") } })
+
 /** In the review of a backup: what it is about to replace without having been able to read it. */
 @Composable
 fun UnreadableInReview(device: DeviceSnapshot, folder: String) {
     val damaged = device.parts(ReadProblem.DAMAGED) - DataPart.SYNC
     val inTheWay = device.blocking
     if (inTheWay.isNotEmpty()) Banner("${cannotRead(inTheWay)}, y no es por un daño. Un respaldo reemplazaría esos datos, así que por ahora no se puede restaurar. En Ajustes → Recuperar datos puedes ver qué hacer.", tone = Tone.Error)
-    else if (damaged.isNotEmpty()) Banner("${cannotRead(damaged)}. Antes de reemplazar nada se guarda una copia del archivo dañado en $folder." +
+    else if (damaged.isNotEmpty()) Banner("${cannotRead(damaged)}. Antes de reemplazar nada se guarda en $folder una copia del archivo dañado y otra de lo que está bien." +
         (if (DataPart.SESSION in damaged) " Si había un entrenamiento a medias, tampoco se puede saber, y se reemplaza igual." else ""), tone = Tone.Warning)
 }

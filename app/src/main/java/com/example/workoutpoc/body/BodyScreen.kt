@@ -23,6 +23,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.backup.CopiedAction
 import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.ui.*
 import com.example.workoutpoc.ui.theme.Spacing
@@ -39,7 +40,8 @@ import java.time.ZoneId
 data class BodyUiState(val ready: Boolean = false, val busy: Boolean = false, val message: String? = null)
 
 class BodyViewModel(application: Application) : AndroidViewModel(application) {
-    private val repo = application.workoutApp.measurements
+    private val app = application.workoutApp
+    private val repo = app.measurements
     val log = repo.log
     private val mutableUi = MutableStateFlow(BodyUiState())
     val ui = mutableUi.asStateFlow()
@@ -49,6 +51,10 @@ class BodyViewModel(application: Application) : AndroidViewModel(application) {
     fun clearMessage() { mutableUi.value = mutableUi.value.copy(message = null) }
     /** Stores a visit or its correction. [onSaved] runs only once it is on the device. */
     fun save(change: VisitChange, onSaved: () -> Unit) = op {
+        if (change.remove.isNotEmpty() && !app.copyGuard.allows(CopiedAction.DeleteMeasurement)) {
+            mutableUi.value = mutableUi.value.copy(message = "No se eliminó nada.")
+            return@op
+        }
         repo.save(change)
         mutableUi.value = mutableUi.value.copy(message = if (change.save.isEmpty() && !change.isEmpty) "Medición eliminada." else "Medición guardada.")
         onSaved()
@@ -109,7 +115,7 @@ fun BodyScreen(log: MeasurementLog, ui: BodyUiState, onBack: () -> Unit, onRetry
     visits.find { it.id == removing }?.let { v ->
         AlertDialog(onDismissRequest = { removing = null }, icon = { Icon(AppIcons.Delete, contentDescription = null) },
             title = { Text("¿Eliminar la medición del ${fullDate(v.date)}?") },
-            text = { Text("${if (v.measurements.size == 1) "Se borra" else "Se borran"} ${v.measurements.map { it.inWords() }.inWords()}. No se puede deshacer.") },
+            text = { Text("${if (v.measurements.size == 1) "Se borra" else "Se borran"} ${v.measurements.map { it.inWords() }.inWords()}. Antes se guarda una copia de todos tus datos, que puedes restaurar en Ajustes › Respaldo completo.") },
             confirmButton = { QuietAction("Eliminar", {
                 removing = null
                 onSave(VisitChange(remove = v.measurements.map { it.id }.toSet())) { }

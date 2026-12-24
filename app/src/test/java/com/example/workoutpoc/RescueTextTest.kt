@@ -51,6 +51,15 @@ class RescueTextTest {
         assertFalse(KeptCopies("Descargas", emptyList(), keysInside = true).summary().contains("Descargas"))
     }
 
+    @Test fun `the rescue says which copy to look for`() {
+        val folder = "Descargas → Auto-Gym"
+        val last = AutomaticCopyStatus(checked = true, last = AutomaticCopy("2026-12-23 18h05m09 respaldo Auto-Gym k7f3.json", 1_800_000_000_000))
+        assertTrue(last.whereToLook(folder).contains("Está en $folder con el nombre «2026-12-23 18h05m09 respaldo Auto-Gym k7f3.json»."))
+        assertTrue(AutomaticCopyStatus(checked = true).whereToLook(folder).startsWith("Esta instalación todavía no ha hecho ninguna copia automática."))
+        // Before the folder was read nothing is said about the last one.
+        assertEquals("Las copias automáticas están en $folder.", AutomaticCopyStatus().whereToLook(folder))
+    }
+
     @Test fun `a screen whose data cannot be read is never drawn as empty`() {
         val screens = Tab.entries.associate { it.name to it.needs } + Destination.entries.associate { it.name to it.needs } +
             ProgressSection.entries.associate { it.name to it.needs(noHistory = true) }

@@ -87,6 +87,7 @@ Las rutas de código parten de `app/src/main/java/com/example/workoutpoc/`.
 - **También.** La pantalla dice que el último respaldo «está en Descargas → Auto-Gym» aunque esa instalación nunca haya hecho uno. Y un respaldo de una versión nueva no se abre en una más vieja. Eso es a propósito y el mensaje lo explica, pero solo guardas un archivo: si vuelves a una versión anterior, no tienes con qué restaurar.
 - **Propuesta.** Guardar las últimas cinco copias con la fecha en el nombre. Hacer una antes de borrar o reemplazar. Mostrar en pantalla cuándo fue la última de verdad.
 - **Esfuerzo:** mediano. **Prioridad:** alta.
+- **Estado (2026-12-23).** Resuelto. Las copias llevan la fecha en el nombre, se hacen también antes de borrar, reemplazar o restaurar, y se conservan las últimas cinco más la que aún tenga algo borrado. La pantalla muestra cuándo se hizo la última. Ver [copias automáticas](../FULL_BACKUP.md#automatic-copies).
 
 ### Prioridad media
 

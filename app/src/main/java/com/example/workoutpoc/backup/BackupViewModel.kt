@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.data.DataPart
 import com.example.workoutpoc.workoutApp
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,6 +83,9 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     fun confirmRestore() {
         val review = ui.value.review ?: return
         runOperation {
+            // With something damaged no full copy can be made: the restore itself keeps the damaged file and what is fine.
+            if ((review.device.unreadable - DataPart.SYNC).isEmpty() && !app.copyGuard.allows(CopiedAction.Restore))
+                throw BackupException("No se restauró nada. Tus datos siguen como estaban.")
             val copies = withContext(Dispatchers.IO) { app.backups.restore(review.backup.data, review.device) }
             mutableUi.value = mutableUi.value.copy(review = null, message = listOfNotNull("Respaldo restaurado correctamente.", copies?.summary()).joinToString(" "),
                 restoreGeneration = ui.value.restoreGeneration + 1)

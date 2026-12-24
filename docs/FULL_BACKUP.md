@@ -2,13 +2,36 @@
 
 A full backup transfers local training data between Auto-Gym installations. It is independent of [interchange v1](JSON_EXCHANGE.md), which remains unchanged. Interchange is for exchanging context, plans and results with an agent; it does not preserve every local store.
 
-## Automatic backup
+## Automatic copies
 
-After a workout ends or its reviewed records are archived, Auto-Gym exports the complete backup in the background. It writes and reads back the new JSON before replacing the previous `auto-gym-respaldo-automatico.json`. On Android 10 and later, the file is in **Downloads → Auto-Gym**. If Android interrupts the replacement after publishing the new file, the verified JSON may still have its temporary name in the same folder.
+Auto-Gym saves the complete backup by itself, in **Downloads → Auto-Gym**:
 
-Deleting a session does not rewrite this file: it keeps the deleted session until the next workout ends, which leaves one way back from a mistake. Restoring it, like restoring any backup that includes the session, brings the session back ([deleting a session](SESSION_DELETION.md)).
+- when a workout ends, or when closing its review archives corrections;
+- before the person deletes a session, a plan with its program, or a body measurement;
+- before an approved week replaces the saved one, which is also how a regenerated week takes effect;
+- before a backup is restored, unless something on the device cannot be read ([below](#when-a-local-file-cannot-be-read)).
 
-On Android 8 and 9 the file is under `Android/data/com.example.workoutpoc/files/Download/Auto-Gym/`. A manual export to Downloads survives uninstallation on those versions. Both forms can be opened using **Ajustes → Respaldo completo → Restaurar respaldo**.
+Nothing is written when the last copy already holds the same data, or when there is no data yet: after a reinstall, an empty copy would be the newest file and the wrong one to restore. The last file is read again for this, so a copy that was deleted or damaged does not count.
+
+**The name** is `2026-12-23 18h05m09 respaldo Auto-Gym k7f3.json`: local date and time, then four characters that belong to the install. By name, the last file is the latest. The date goes first because Android's file picker opens as a grid that shows only the first 13 characters or so. If the clock goes back by up to a day (a flight, the end of summer time), the next copy takes the second after the last one, so the order holds.
+
+**Which ones are kept.** The last five copies always stay, and so do up to three older ones that hold a session, comment, saved week, plan version or measurement that no newer copy has. In a row of deletions the copy from before the first one is such a copy, so it stays however many follow, and there are never more than eight.
+
+**Safety.** A new file is written, read back and compared before it gets its final name, and older copies are removed only after that. If the copy fails, none is removed. A copy needs every store to be readable: while one is damaged no partial copy is written.
+
+**When the copy before an action fails**, the app says so before touching anything, and the person chooses between cancelling and going on without it. If the copy after a workout fails, the backup screen says so until one succeeds.
+
+**Ajustes → Respaldo completo** shows when the last copy of this install was made and its name, read from the folder each time, or that there is none yet.
+
+**After a reinstall** Android no longer lets the app see the files of the earlier install. They stay in the folder, the app never touches them, and the new ones have other names. The screen says that they may be there and that the date in the name tells which is the latest.
+
+**The single file of earlier versions**, `auto-gym-respaldo-automatico.json`, is renamed with the date of its content the first time the new version starts, and from then on it is one more copy. Only the files of the current install can be renamed. One left by an earlier install keeps its name. The screen says that such files come from earlier versions, and choosing one shows its date before anything is restored.
+
+On Android 8 and 9 the folder is `Android/data/com.example.workoutpoc/files/Download/Auto-Gym/`, with the same rules. Android deletes it with the app: a manual export to Downloads survives uninstallation on those versions.
+
+Some smaller changes make no copy of their own: corrections of a past session (each set keeps its earlier versions), removing a line of the workout in progress, "no realizado" marks, answers, goals and rules, replacing a proposal that was never approved, and activating a plan (the earlier one is kept as replaced). The API key and the pairing keys are never in a backup, so a copy could not bring them back.
+
+With 1,000 recorded sets (550 KiB) a copy takes about 0.7 s on the emulator. It runs outside the main thread while the screen shows that it is working, and a second tap does nothing.
 
 ## User flow
 
@@ -37,14 +60,20 @@ One file that cannot be read blocks neither the rest of the app nor its rescue. 
 
 - No day is started while the current session or the history cannot be read: starting one archives the previous one. A session already in progress goes on with a damaged history, and is archived when that can be read again.
 - With damaged preferences, the notification shows nothing on the lock screen, because it is not known whether it was turned off.
-- Neither a manual export nor an automatic backup is made while any part cannot be read. The last automatic backup stays as it is.
+- No copy is made while any part cannot be read, neither by hand nor automatically, and the earlier ones stay. The backup screen says so and leads to the rescue. Before deleting or replacing something, the usual question about the failed copy names the part and says where the rescue is.
 
 **Ajustes → Recuperar datos**, also reachable from the notice, has the two ways out. Both start by keeping a copy of each damaged file, read back after writing it. If a copy fails, nothing is overwritten.
 
-- **With a backup.** The normal restore, with its review and its guarantees: it replaces everything, not only the damaged part. What cannot be read is shown as such in the comparison. With a damaged session it cannot be known whether a workout was half done, and the review says so. If a write fails, a damaged file gets its original bytes back. It is refused while another part was written by a newer version or was not delivered.
+- **With a backup.** The screen names the last automatic copy and its date. It is the normal restore, with its review and its guarantees: it replaces everything, not only the damaged part. What cannot be read is shown as such in the comparison. With a damaged session it cannot be known whether a workout was half done, and the review says so. If a write fails, a damaged file gets its original bytes back. It is refused while another part was written by a newer version or was not delivered. The full copy that precedes other restores cannot be made here, so what is fine is kept in a backup without the damaged parts.
 - **Without a backup.** Only the damaged parts start again from empty, after a confirmation that says what is lost in each. The healthy files are not touched.
 
-The copies are named `auto-gym-ilegible-<part>-<date>-<time>.json` and are in the folder of the automatic backups. The one with the pairing keys stays inside the app (`files/rescued`), because it holds secrets. When going on without a part, the last automatic backup is also copied, as `auto-gym-anterior-<date>-<time>.json`: the next one no longer has that data.
+The files are in the folder of the automatic copies, which never removes them:
+
+| File | What it is |
+| --- | --- |
+| `auto-gym-ilegible-<part>-<date>-<time>.json` | The damaged file as it was. The one with the pairing keys stays inside the app (`files/rescued`) instead, because it holds secrets |
+| `auto-gym-resto-<date>-<time>.json` | After restoring over damage: a backup of what was fine, with the damaged parts empty |
+| `auto-gym-anterior-<date>-<time>.json` | After going on without a part: the last automatic copy, which still has it. The next ones do not, and their retention only looks at sessions, comments, weeks, plans and measurements |
 
 ## Format v1
 
@@ -103,6 +132,8 @@ Whitespace and object key order do not affect the checksum. Changing a numeric l
 - Files created through Android document providers cannot be guaranteed atomic by the app: a failed export may leave an incomplete destination. Local stores are untouched, and that incomplete file cannot pass backup validation.
 
 ## Verification
+
+`AutomaticCopiesTest` checks the rules of the automatic copies without Android: names and their order, clocks that go back, two installs in one folder, what is kept, no copy without changes, failures, and the files without a date. `AutomaticCopyDeviceTest` checks them on Android's Downloads folder, including restoring the copy made before a deletion through the file picker.
 
 `BackupTest` uses rich synthetic data with edited sets and revisions, cardio, measurement methods, aliases, answers, all plan states, archived exchanges, approvals and expectations. It verifies lossless codec round trips and transfer between two independent sets of empty Okio stores, then reads all twelve files independently. It covers invalid formats/versions/fields/checksums, active sessions, stale confirmation, every corrupt current store, injected mid-restore/session-write failures, lifecycle cancellation and explicit rollback-failure reporting. The manifest guard remains in `OfflinePersistenceTest`.
 

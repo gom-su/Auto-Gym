@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.backup.CopiedAction
 import com.example.workoutpoc.catalog.UnitEdit
 import com.example.workoutpoc.catalog.editRememberingUnits
 import com.example.workoutpoc.data.messageOr
@@ -142,6 +143,10 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             var deleted = false
             try {
+                if (!app.copyGuard.allows(CopiedAction.DeleteSession)) {
+                    mutableUi.value = mutableUi.value.copy(message = "No se borró la sesión.")
+                    return@launch
+                }
                 val current = app.repository.state.value.sessionId == target.sessionId
                 deletion.delete(target.sessionId)
                 deleted = true
@@ -334,7 +339,7 @@ private fun DeleteSessionDialog(p: SessionDeletionPreview, onConfirm: () -> Unit
                     (p.dayStatusAfter?.let { " ${p.attempt?.let { n -> "En el intento $n de la semana" } ?: "En tu plan"}, ${p.dayName} quedará como «$it»." } ?: ""))
                 if (p.comments > 0) Text(if (p.comments == 1) "El comentario que escribiste en ella se conserva para el agente."
                     else "Los ${p.comments} comentarios que escribiste en ella se conservan para el agente.")
-                Text("No se puede deshacer, salvo que restaures un respaldo que la incluya.")
+                Text("Antes se guarda una copia de todos tus datos. Si te arrepientes, restaura esa copia en Ajustes › Respaldo completo.")
             }
         },
         confirmButton = { QuietAction("Borrar sesión", onConfirm, destructive = true) },

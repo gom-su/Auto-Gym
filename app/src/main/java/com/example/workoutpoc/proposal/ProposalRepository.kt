@@ -121,7 +121,11 @@ class ProposalRepository(
         val replacedAttempts = if (replacing) weekAttempts(proposal.programId, proposal.week.id) else 1
         val base = applyRules(proposal, states, replacing, replacedRecords, replacedAttempts)
         val explanations = ProposalExplain.explain(base.proposal, base.base, states)
-        val unexplained = if (rules.unexplainedChange == Severity.OFF) emptyList() else explanations.filter { it.reason == null }.map {
+        // The plan is the reason for what goes down in the week it marks as deload, and a copied load is already told when it is all that changes.
+        val deload = base.plannedWeek?.deload == true
+        val copied = base.issues.filter { it.code == "LOAD_COPIED" }.map { it.exerciseId }
+        val unexplained = if (rules.unexplainedChange == Severity.OFF) emptyList() else explanations.filter { it.reason == null }
+            .filterNot { c -> deload && c.kind == ChangeKind.REDUCTION || c.exerciseId in copied && explanations.count { it.exerciseId == c.exerciseId } == 1 }.map {
             ValidationIssue("UNEXPLAINED_CHANGE", rules.unexplainedChange, "${it.kind.label} sin motivo específico del agente: ${it.summary}",
                 "Cambio sin motivo del agente.", it.exercise, it.exerciseId)
         }

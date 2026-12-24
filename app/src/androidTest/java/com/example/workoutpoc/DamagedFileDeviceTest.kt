@@ -86,8 +86,11 @@ class DamagedFileDeviceTest {
         assertTrue(app.health.problems.value.isEmpty())
         assertEquals(data, runBlocking { app.backups.snapshot() })
         // The damaged file is where the message says.
-        val copy = Regex("auto-gym-ilegible-\\S+\\.json").find(done!!.text)!!.value
-        assertEquals(damaged.decodeToString(), device.executeShellCommand("cat /sdcard/Download/Auto-Gym/$copy"))
+        fun kept(what: String) = "/sdcard/Download/Auto-Gym/" + Regex("auto-gym-$what-\\S+\\.json").find(done!!.text)!!.value
+        assertEquals(damaged.decodeToString(), device.executeShellCommand("cat ${kept("ilegible")}"))
+        // So is what was fine and got replaced.
+        assertEquals(data.copy(workout = WorkoutState()), runBlocking { BackupCodec.decode(device.executeShellCommand("cat ${kept("resto")}")) }.data)
+        for (what in listOf("ilegible", "resto")) device.executeShellCommand("rm ${kept(what)}")
 
         device.pressBack(); device.pressBack()
         device.awaitHome()

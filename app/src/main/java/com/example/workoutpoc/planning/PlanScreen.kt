@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.backup.CopiedAction
 import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.exchange.ExchangeType
 import com.example.workoutpoc.exchange.toSessionResult
@@ -64,6 +65,10 @@ class PlanViewModel(application: Application) : AndroidViewModel(application) {
     fun confirmDelete() = operation {
         val target = ui.value.deleteTarget ?: return@operation
         mutableUi.value = mutableUi.value.copy(deleteTarget = null, deleteCounts = null)
+        if (!app.copyGuard.allows(CopiedAction.DeletePlan)) {
+            mutableUi.value = mutableUi.value.copy(message = "No se borró el plan.")
+            return@operation
+        }
         val removed = deletion.delete(target.outline.programId)
         load()
         mutableUi.value = mutableUi.value.copy(selected = null, message = "Plan «${target.outline.name}» borrado: ${removed.outlineVersions} versión(es), " +
@@ -146,7 +151,8 @@ fun PlanScreen(ui: PlanUiState, onBack: () -> Unit, onRetry: () -> Unit, onSelec
             "${counts.outlineVersions} versión(es) del plan, ${counts.weeks} semana(s), ${counts.sessions} sesión(es), " +
             "${counts.weekAnnotations} anotación(es) de semana, ${counts.proposalRecords} registro(s) de propuesta, " +
             "${counts.comments} comentario(s) y ${counts.exchangePackages} paquete(s) importado(s). " +
-            "No se puede deshacer. Otros programas, medidas, objetivos y reglas no cambian.") },
+            "Antes se guarda una copia de todos tus datos, que puedes restaurar en Ajustes › Respaldo completo. " +
+            "Otros programas, medidas, objetivos y reglas no cambian.") },
         confirmButton = { TextButton(onClick = onConfirmDelete,
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Borrar") } },
         dismissButton = { TextButton(onClick = onCancelDelete) { Text("Cancelar") } })

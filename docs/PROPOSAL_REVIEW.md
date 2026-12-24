@@ -17,7 +17,7 @@ It is made to be understood in seconds, in the gym. Each exercise appears once, 
 - **Header:** the week, its place in the plan, and how it differs from the base week in counts ("5 suben", "1 baja", "1 se cambia", "1 sigue igual"). Each count carries the mark its exercises have below, so the direction never depends on color alone.
 - **What needs attention:** blocks first, then warnings, grouped by kind. Tapping one goes to the exercise. Problems of the week as a whole are explained there.
 - **Lo que dice el agente:** the agent's general notes, once. A sentence about one exercise is shown with that exercise instead.
-- **The week, day by day (requirement 2):** the change as before → after (load, sets, reps, RIR, rest, approach sets), the prescription with identical sets grouped ("3 × 10 · 65 kg · RIR 2 · descanso 2 min"), the reason, its warnings with what can be done, and your comments with their set. A load that passes to the unit you use reads "60 kg → 135 lb", with a short note that says so. Unchanged exercises and cardio-only days are there too, quieter. Tapping an exercise shows the previous prescription, the agent's words in full and the last recorded exposure.
+- **The week, day by day (requirement 2):** the change as before → after (load, sets, reps, RIR, rest, approach sets), the prescription with identical sets grouped ("3 × 10 · 65 kg · RIR 2 · descanso 2 min"), the reason, its warnings with what can be done, and your comments with their set. A load that passes to the unit you use reads "60 kg → 100 lb", with a short note that says how much the real weight moves ("El peso real baja 24 %") and that it is your unit. Unchanged exercises and cardio-only days are there too, quieter. Tapping an exercise shows the previous prescription, the agent's words in full and the last recorded exposure.
 - **Pinned actions:** **Aprobar semana** and **Regenerar con feedback** are always in reach. The feedback is written over the week it is about; **Pedir un cambio** inside an exercise starts it with that exercise's name. Claude's questions, the progress and any error appear in the same review, and the new version opens when it arrives. The generation is the one of [IN_APP_AGENT.md](IN_APP_AGENT.md), with the same guarantees.
 
 The rule results are the ones of `ProposalRules`; the screen only words them. Every `ValidationIssue` has a `plain` text and a subject for the person, next to the exact `message` (with identifiers) that goes back to the agent. `ProposalNotices` merges repeated issues, for example one per set, into one notice and never drops one.
@@ -51,6 +51,7 @@ Rules run as pure Kotlin over the proposal and the saved library. The **base wee
 | Load increase over the base (same basis; same unit, or [between kg and lb](#kg-and-lb)) above N % (default 10 %) | Warning | Severity and N |
 | Set increase per exercise above N % (default 50 %) | Warning | Severity and N |
 | Unit or load-basis change for an exercise, except [to its preferred unit](#kg-and-lb) | **Block** | Severity |
+| A number [copied from kg to lb](#kg-and-lb), or back, without converting it | Warning | Severity, shared with the changes without a reason |
 | Sets prescribed at RIR 0 | Warning | Severity |
 | Exercise ID unknown to programs, catalog and history | Warning | Severity |
 | With an active plan: week in the plan's block, no week beyond the plan | **Block** | No |
@@ -67,7 +68,27 @@ The rules are edited in **Reglas de validación**, at the end of the proposals l
 
 Correcting a set to kg or lb saves that unit as the exercise's preference in the [catalog](EXERCISE_CATALOG.md), and the next week has to prescribe it. So a change between kg and lb **to the preferred unit and with the same basis** is not a finding: it neither blocks nor warns, in the review, at approval and in the check of a generated week. Any other change of unit keeps the configured severity: to a unit that is not the preferred one, without a preference, to or from a machine setting or body weight, or with another basis.
 
-The size of the load is still checked. For a change between kg and lb with the same basis, preferred or not, the heaviest work loads are compared by exact conversion (1 lb = 0.45359237 kg), so 60 kg → 200 lb is an increase of 51 %. The message gives each load in its own unit. The conversion is only for this rule and for the direction in the review: no converted load is stored or shown.
+The size of the load is still checked. For a change between kg and lb with the same basis, preferred or not, the heaviest work loads are compared by exact conversion (1 lb = 0.45359237 kg), so 60 kg → 200 lb is an increase of 51 %. The message gives each load in its own unit. The changes explained below compare the real weight too, so one without a reason is flagged when it goes up or down, as within a unit.
+
+**The same weight.** A converted load is rounded to the step of the equipment, so it is never exact. When the unit changes, a difference is only rounding, and nothing goes up or down, if it is at most **half the usual step** of the unit the load passes to: 2.5 lb, or 1.25 kg. In a light load that would be a real change, so it is never more than 10 % of the larger of the two loads; in a heavy one it is never less than 1 %.
+
+| Same weight | Goes up | Goes down |
+| --- | --- | --- |
+| 60 kg → 130 lb (−1.7 %) | 60 kg → 135 lb (+2.1 %) | 60 kg → 125 lb (−5.5 %) |
+| 10 kg → 20 lb (−9.3 %) | 10 kg → 25 lb (+13 %) | 3 kg → 5 lb (−24 %) |
+| 135 lb → 60 kg (−2.0 %) | 135 lb → 62.5 kg (+2.1 %) | 135 lb → 57.5 kg (−6.1 %) |
+
+- The explained changes, the direction, the percentage shown and **Evaluación posterior** use this margin. The limit of load increase does not: it checks the exact percentage.
+- Rounding does not add up over the weeks. Within one unit every difference counts, and going back to the first unit with the usual steps returns to the same load.
+
+**A copied number.** 60 kg → 60 lb is almost surely a mistake: 60 lb are 27 kg. It has its own warning, "Pasa de 60 kg a 60 lb, que son 27 kg: parece que se copió el número sin convertirlo", also when the agent gave a reason, because reasons are matched by the exercise's name and may be about something else.
+
+- **Which numbers:** a work load whose number is within 10 % of one of the base week in the other unit, with the same basis. That leaves room for a step of progress or a small cut on top of the copied number. A converted number is 2.2 times larger or smaller, so it is never close.
+- **What it is not:** a weight the exercise already has in the base week, such as a lighter set well converted, or in what was recorded for its work sets. In that case the plan had the wrong unit, the person corrected it, and the new week goes on from the right one.
+- **In a generated week,** the warning goes back to Claude once before you see the week ([details](IN_APP_AGENT.md)).
+- When the copied number weighs more, the limit of load increase does not say it again, unless that rule is the stricter one.
+
+Converted loads are only for comparing: none is stored, and the only one shown is the one in that warning.
 
 Computed changes cover:
 - days added or removed;
@@ -87,7 +108,7 @@ Two layers describe the same comparison:
 | Direction | When |
 | --- | --- |
 | **Sube** / **Baja** | The load goes up or down (same basis; between kg and lb, the real weight and not the number). With the same load: more or fewer sets or reps, or a lower or higher RIR (closer to failure is more effort). |
-| **Se ajusta** | Values that move in opposite directions, or have none: rest, approach sets, another basis, or the same weight in the other unit (kg and lb less than 1 % apart, because the plates never match exactly). |
+| **Se ajusta** | Values that move in opposite directions, or have none: rest, approach sets, another basis, or [the same weight in the other unit](#kg-and-lb). |
 | **Se cambia** | A removed exercise is replaced at the same day and position by a new one. |
 | **Nuevo** / **Sale** | The remaining additions and removals. |
 
@@ -95,7 +116,7 @@ Each change carries:
 - **Agent's reason:** the proposal reasons that mention the exercise by name or ID. When none does, the review says so ("Sin motivo del agente") and nothing is inferred.
 - **Evidence, on demand:** the exercise's most recent recorded exposure on the device (date, top load × reps, sets, minimum RIR), or that there is none. For a substitution, it is the replaced exercise's history.
 
-A configurable rule, **Cambio sin motivo del agente** (warning by default), flags each unexplained change.
+A configurable rule, **Cambio sin motivo o carga sin convertir** (warning by default), flags each unexplained change. In a week that the plan marks as deload, the plan is the reason for what goes down (loads, sets, reps or a higher RIR), so only what goes up needs one of the agent.
 
 ## Later evaluation of recommendations (AG-04)
 
@@ -107,7 +128,7 @@ On an **approved** proposal, **Evaluación posterior** records what the recommen
 
 The window starts at the decision time; expectations cannot be added to pending or rejected proposals.
 
-Each expectation is evaluated against data recorded on the device. The **baseline** is the latest exposure before the decision; the **observation** is the latest exposure inside the window. Both must be in the same unit and basis group and outside deload weeks.
+Each expectation is evaluated against data recorded on the device. The **baseline** is the latest exposure before the decision; the **observation** is the latest exposure inside the window. Both must be in the same unit and basis group and outside deload weeks; kg and lb with the same basis are compared by their real weight, with the [margin for rounding](#kg-and-lb) (for volume, the share it is of the top load), and the text gives each in its own unit.
 
 | Outcome | When |
 | --- | --- |
@@ -125,7 +146,7 @@ You can close an expectation manually as favorable, unfavorable or inconclusive 
 - the agent's stated changes and reasons;
 - the warnings accepted.
 
-Decisions also store the explained changes (AG-03) and, since the review redesign, the changes as they were shown (`changes`) the names of the week and its base (`weekName`, `baseName`), and in a change the note about the preferred unit (`unitNote`, written only when there is one). These fields have defaults, so decisions and backups written before still load; for them the screen derives the changes from the stored explanations.
+Decisions also store the explained changes (AG-03) and, since the review redesign, the changes as they were shown (`changes`) the names of the week and its base (`weekName`, `baseName`), and in a change the note about the preferred unit and how much the real weight moves (`unitNote` and `realPercent`, written only when there is one). These fields have defaults, so decisions and backups written before still load; for them the screen derives the changes from the stored explanations.
 
 **Historial de decisiones** on the proposals list shows every decision newest first: week, date, status and how it differed. Opening one shows the week with the changes, reasons and accepted warnings recorded at decision time, followed by its validation under the current rules. If the proposal itself is no longer stored, the record opens in place.
 

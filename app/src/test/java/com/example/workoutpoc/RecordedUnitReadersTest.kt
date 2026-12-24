@@ -108,11 +108,39 @@ class RecordedUnitReadersTest {
         val base = session("base", 0, listOf(done(0, 1000, 5)))
         val later = session("later", 7, listOf(done(0, 1400, 5, lb)))
         val e = Expectation("e", "i", "press", "Prensa", ChartMetric.TOP_LOAD, ExpectedDirection.INCREASE, 14, t0 + day)
-        assertEquals(Outcome.INCONCLUSIVE, evaluate(e, listOf(base, later), WeekAnnotations(), t0 + 30 * day).outcome)
+        // 140 lb are 63.5 kg.
+        assertEquals(Outcome.UNFAVORABLE, evaluate(e, listOf(base, later), WeekAnnotations(), t0 + 30 * day).outcome)
         val inPounds = session("base", 0, listOf(done(0, 1300, 5, lb)))
         val result = evaluate(e, listOf(inPounds, later), WeekAnnotations(), t0 + 30 * day)
         assertEquals(Outcome.FAVORABLE, result.outcome)
         assertTrue(result.detail, result.detail.contains("Base 130 lb") && result.detail.contains("observado 140 lb"))
+    }
+
+    @Test fun `an expectation set before a change to pounds is judged by the real weight`() {
+        val base = session("base", 0, listOf(done(0, 600, 10)))
+        fun result(direction: ExpectedDirection, pounds: Int, metric: ChartMetric = ChartMetric.TOP_LOAD, reps: Int = 10) = evaluate(Expectation("e", "i", "press", "Prensa", metric, direction, 14, t0 + day),
+            listOf(base, session("later", 7, listOf(done(0, pounds, reps, lb)))), WeekAnnotations(), t0 + 30 * day)
+        val up = result(ExpectedDirection.INCREASE, 1400)
+        assertEquals(Outcome.FAVORABLE, up.outcome)
+        assertTrue(up.detail, up.detail.contains("Base 60 kg") && up.detail.contains("observado 140 lb"))
+        assertEquals("54.4 kg, with twice the number", Outcome.FAVORABLE, result(ExpectedDirection.DECREASE, 1200).outcome)
+        assertEquals(Outcome.UNFAVORABLE, result(ExpectedDirection.MAINTAIN, 1200).outcome)
+        // 132.5 lb are the same 60 kg: kept, and neither more nor less.
+        assertEquals(Outcome.FAVORABLE, result(ExpectedDirection.MAINTAIN, 1325).outcome)
+        assertEquals(Outcome.INCONCLUSIVE, result(ExpectedDirection.INCREASE, 1325).outcome)
+        assertEquals(Outcome.FAVORABLE, result(ExpectedDirection.INCREASE, 1325, ChartMetric.TOTAL_REPS, 12).outcome)
+        val volume = result(ExpectedDirection.INCREASE, 1325, ChartMetric.VOLUME, 12)
+        assertEquals(Outcome.FAVORABLE, volume.outcome)
+        assertTrue(volume.detail, volume.detail.contains("Base 600 kg") && volume.detail.contains("observado 1590 lb"))
+        // Rounded to the step of the equipment it is still the same load, and so is the volume done with it.
+        for (metric in listOf(ChartMetric.TOP_LOAD, ChartMetric.VOLUME)) {
+            assertEquals(Outcome.INCONCLUSIVE, result(ExpectedDirection.INCREASE, 1300, metric).outcome)
+            assertEquals(Outcome.UNFAVORABLE, result(ExpectedDirection.DECREASE, 1300, metric).outcome)
+            assertEquals(Outcome.FAVORABLE, result(ExpectedDirection.INCREASE, 1350, metric).outcome)
+        }
+        assertEquals("a repetition less", Outcome.UNFAVORABLE, result(ExpectedDirection.INCREASE, 1300, ChartMetric.VOLUME, 9).outcome)
+        val light = listOf(session("base", 0, listOf(done(0, 100, 10))), session("later", 7, listOf(done(0, 200, 10, lb))))
+        assertEquals("10 kg, then 20 lb", Outcome.FAVORABLE, evaluate(Expectation("e", "i", "press", "Prensa", ChartMetric.TOP_LOAD, ExpectedDirection.MAINTAIN, 14, t0 + day), light, WeekAnnotations(), t0 + 30 * day).outcome)
     }
 
     // --- Proposal review

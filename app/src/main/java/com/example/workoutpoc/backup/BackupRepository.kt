@@ -101,8 +101,8 @@ class BackupRepository internal constructor(private val workout: WorkoutReposito
     /** Everything, or nothing: a backup without the part that cannot be read would look complete. */
     suspend fun snapshot(): BackupData = withStores { stores ->
         val device = read(stores)
-        if (device.unreadable.isNotEmpty()) throw BackupException("${cannotRead(device.unreadable.keys.sorted())}, y el respaldo quedaría incompleto. " +
-            "No se guardó ninguno. En Ajustes → Recuperar datos puedes ver qué hacer.")
+        if (device.unreadable.isNotEmpty()) throw BackupException("${cannotRead(device.unreadable.keys.sorted())}, y la copia quedaría incompleta. " +
+            "En Ajustes → Recuperar datos puedes ver qué hacer.")
         device.data
     }
 
@@ -127,7 +127,8 @@ class BackupRepository internal constructor(private val workout: WorkoutReposito
             if (before.data.sessionInProgress) throw BackupException("Hay una sesión en curso. Termínala o ciérrala antes de restaurar. No se reemplazó nada.")
             if (before.data != reviewed.data || before.unreadable != reviewed.unreadable - DataPart.SYNC)
                 throw BackupException("Los datos del dispositivo cambiaron. Vuelve a elegir el respaldo y revisa la comparación. No se reemplazó nada.")
-            write(stores, data, before, withLastBackup = false,
+            // The person was not asked about a full copy of the device, as before any other restore: none can be made.
+            write(stores, data, before, before.data.takeIf { it.hasUserData }, withLastBackup = false,
                 failed = "No se pudo restaurar el respaldo. Se revirtieron los cambios y tus datos anteriores se conservan.",
                 stranded = "No se pudo completar la restauración ni revertir todos los almacenes. Conserva el archivo de respaldo y reintenta antes de registrar datos nuevos.")
         }
@@ -143,13 +144,16 @@ class BackupRepository internal constructor(private val workout: WorkoutReposito
         if (before.unreadable != reviewed.unreadable) throw BackupException("Los datos del dispositivo cambiaron. Revisa otra vez qué partes no se pueden leer. No se reemplazó nada.")
         val damaged = before.parts(ReadProblem.DAMAGED)
         if (damaged.isEmpty()) return@withStores null
-        write(all.filter { it.file?.part in damaged }, BackupData(), before, withLastBackup = damaged.any { it != DataPart.SYNC },
+        write(all.filter { it.file?.part in damaged }, BackupData(), before, healthy = null, withLastBackup = damaged.any { it != DataPart.SYNC },
             failed = "No se pudo continuar sin estos datos. Se dejó todo como estaba.",
             stranded = "No se pudo completar ni revertir el cambio. Conserva la copia de los archivos dañados y vuelve a intentarlo antes de registrar datos nuevos.")
     }
 
-    /** Writes [target] in [stores], all or nothing. The damaged documents of [before] are copied first and written whole. */
-    private suspend fun write(stores: List<BackupStore>, target: BackupData, before: DeviceSnapshot, withLastBackup: Boolean,
+    /**
+     * Writes [target] in [stores], all or nothing. The damaged documents of [before] are copied first, with [healthy] if it is
+     * replaced too, and written whole.
+     */
+    private suspend fun write(stores: List<BackupStore>, target: BackupData, before: DeviceSnapshot, healthy: BackupData?, withLastBackup: Boolean,
                               failed: String, stranded: String): KeptCopies? {
         class Rescue(val store: BackupStore, val file: StoreFile<*>, val original: ByteArray, val document: ByteArray)
         val next = try { stores.fold(target) { data, store -> store.prepare(data) } }
@@ -163,7 +167,7 @@ class BackupRepository internal constructor(private val workout: WorkoutReposito
             Rescue(store, file, original, BackupCodec.document(file.part, next))
         }
         val kept = if (rescues.isEmpty()) null else try {
-            (copies ?: throw IOException("Nowhere to keep the damaged documents")).keep(rescues.associate { it.file.part to it.original }, withLastBackup)
+            (copies ?: throw IOException("Nowhere to keep the damaged documents")).keep(rescues.associate { it.file.part to it.original }, healthy, withLastBackup)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { throw BackupException("No se pudo guardar la copia de los archivos dañados. No se reemplazó nada: revisa el espacio libre y vuelve a intentarlo.", e) }
         // Once writes start, lifecycle cancellation cannot abandon a half-restored transaction.
