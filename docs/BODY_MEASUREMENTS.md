@@ -55,7 +55,7 @@ Measurements live in an independent `measurements-v1.json`, one entry per value.
 
 ## Interchange
 
-Local context includes all recorded measurements, retaining date, metric, value, unit, method and optional conditions, device and notes. Muscle mass (`MUSCLE_MASS`) is separate from lean mass (`LEAN_MASS`), and visceral fat is `VISCERAL_FAT` in `RATING`. The calculated masses are not in the context; the prompt gives their formulas, so the agent treats them as calculations. Both weekly and next-12-week-plan generation receive these measurements. The prompts compare matching metrics, units and methods (weight across methods too) and do not invent missing data.
+Local context includes the recorded measurements since the first week that goes complete, and the earlier ones [as monthly averages](JSON_EXCHANGE.md#summarised-history) per metric, unit and method. With up to eight trained weeks, that is all of them. Each keeps its date, metric, value, unit, method and optional conditions, device and notes. Muscle mass (`MUSCLE_MASS`) is separate from lean mass (`LEAN_MASS`), and visceral fat is `VISCERAL_FAT` in `RATING`. The calculated masses are not in the context; the prompt gives their formulas, so the agent treats them as calculations. Both weekly and next-12-week-plan generation receive these measurements. The prompts compare matching metrics, units and methods (weight across methods too) and do not invent missing data.
 
 Interchange v1 now accepts optional `method`, `label`, `fasted`, `timeOfDay`, `device` and `notes` fields; old contexts without them still decode with null values. Manual copying/exporting retains the explicit measurements checkbox, off by default. In-app generation includes measurements and explains this on its screen.
 

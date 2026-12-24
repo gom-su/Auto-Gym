@@ -44,6 +44,7 @@ fun ExchangeScreen(archive: ExchangeArchive, ui: ExchangeUiState, onBack: () -> 
                 ContentCard {
                     Text("Preparar para el agente", style = MaterialTheme.typography.titleMedium)
                     TonalAction("Preparar contexto local", { onGenerate(ExchangeType.TrainingContext) }, enabled = ui.ready && !ui.busy)
+                    SupportingText(completeWeeksLabel(HistorySummaries.COMPLETE_WEEKS), small = true)
                     TonalAction("Preparar resultados locales", { onGenerate(ExchangeType.TrainingResults) }, enabled = ui.ready && !ui.busy)
                     SupportingText("Los resultados locales incluyen la sesión demo disponible; el contexto para el agente no la incluye. La fase, los objetivos y las reglas del contexto salen solo de tus respuestas en Preguntas de planificación.",
                         small = true)
@@ -81,7 +82,8 @@ fun ExchangeScreen(archive: ExchangeArchive, ui: ExchangeUiState, onBack: () -> 
                     SecondaryAction("Cerrar revisión", onCancel, enabled = !ui.busy)
                 }
             }
-            if (data.context?.measurements?.isNotEmpty() == true) item {
+            data.context?.historySummary?.let { s -> item { SupportingText(completeWeeksLabel(s.completeWeeks)) } }
+            if (data.context?.hasMeasurements == true) item {
                 ContentCard {
                     // The checkbox stays its own control (a native CheckBox node, which ExchangeDeviceTest looks up).
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

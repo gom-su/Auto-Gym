@@ -49,6 +49,7 @@ object WeekPrompts {
         - Cada visita puede traer BODY_MASS (peso, KG), BODY_FAT (grasa, PERCENT del peso), MUSCLE_MASS (músculo, PERCENT del peso) y VISCERAL_FAT (grasa visceral, RATING). RATING es el nivel sin unidad que muestra una báscula doméstica, aproximadamente de 1 a 59: no es un porcentaje, un área ni una masa, y solo se compara con lecturas del mismo método y dispositivo. Los registros antiguos pueden traer otras métricas o unidades.
         - Las masas en kg no vienen en el contexto porque son un cálculo: masa grasa = peso × BODY_FAT / 100 y masa muscular = peso × MUSCLE_MASS / 100. Si las usas, calcúlalas con valores del mismo día y dilo como cálculo, no como medición. Un MUSCLE_MASS en KG sí es una lectura del aparato.
         - Usa su historial al planificar, junto con el rendimiento y los objetivos. Compara solo la misma métrica, unidad y método, salvo el peso (BODY_MASS): es una sola serie por unidad aunque cambie el método, y si hay varios el mismo día cuenta el último. Considera dispositivo y condiciones. Una lectura aislada no demuestra una tendencia.
+        - context.historySummary.measurements, si viene, trae las mediciones anteriores por mes: cuántas hubo (count), su promedio (mean), min y max, por métrica, unidad y método. No son visitas: sirven para la tendencia larga, con las mismas reglas de comparación.
         - MUSCLE_MASS (masa muscular) y LEAN_MASS (masa magra) son medidas diferentes. No las sustituyas entre sí ni inventes mediciones ausentes. Si falta el método, no asumas comparabilidad, salvo en el peso.
         - No prescribas dieta, calorías ni medicación. Si falta información decisiva, pregunta antes de proponer.
     """.trimIndent()
@@ -65,7 +66,7 @@ object WeekPrompts {
         append("Fecha de hoy: $today.\n")
         note(note)?.let { append(if (previous == null) "\nNota de la persona para esta semana:\n$it\n" else "\nFeedback de la persona sobre la versión anterior:\n$it\n") }
         previous?.let { append("\nVersión anterior, a corregir (no la copies si el feedback pide cambios):\n<version_anterior>\n${ExchangeCodec.compact.encodeToString(it)}\n</version_anterior>\n") }
-        append("\nContexto exportado de Auto-Gym (TrainingContext v1):\n<contexto>\n$contextJson\n</contexto>")
+        append("\nContexto exportado de Auto-Gym (TrainingContext):\n<contexto>\n$contextJson\n</contexto>")
     }
 
     fun answers(answers: List<Pair<AgentQuestion, String>>, packageName: String = "WeekProposal") = buildString {

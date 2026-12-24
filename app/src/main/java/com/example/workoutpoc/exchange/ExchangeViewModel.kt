@@ -69,6 +69,8 @@ class ExchangeViewModel(application: Application) : AndroidViewModel(application
     /** Closes a review prepared before [sessionId] was deleted: it still carries the session and must not be shared. */
     fun sessionDeleted(sessionId: String) {
         val data = ui.value.preview ?: return
+        // A summary does not say which sessions it was made from.
+        if (data.context?.historySummary != null) return cancel()
         val results = data.results ?: data.context?.history ?: return
         if (results.sessions.any { it.id == sessionId } || results.demo?.state?.sessionId == sessionId) cancel()
     }

@@ -21,6 +21,7 @@ Hoy, Adherencia, exposures, charts, stagnation, phase comparison, CSV, exchange 
 | Values suggested from earlier sessions | Taken from the remaining sessions the next time a day is loaded. A day already loaded, and past sessions, keep the reference they were recorded with. |
 | Proposal decisions, expectations and manual results | Unchanged. An expectation is evaluated again without the session: it can go back to pending or inconclusive. |
 | Exercise catalog | Unchanged, including exercises first seen in that session. |
+| A context open for review in **Intercambio JSON** | Closed if it carries the session, or a [summary](JSON_EXCHANGE.md#summarised-history), which does not say which sessions it was made from. |
 | Archived exchange packages, exported files | Unchanged: they are records of what was shared. Importing them never creates sessions. |
 | Week generation with questions waiting | Continues with the context already sent. Cancel it and generate again to leave the session out. |
 | Backups | Unchanged, including the automatic one until the next workout ends ([full backup](FULL_BACKUP.md)). Restoring one that includes the session brings it back. Signed deliveries carry only proposals and plans, so sync cannot. |

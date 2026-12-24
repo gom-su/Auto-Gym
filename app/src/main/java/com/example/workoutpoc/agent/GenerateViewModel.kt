@@ -5,9 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.workoutpoc.data.unreadableData
 import com.example.workoutpoc.exchange.ExchangeCodec
-import com.example.workoutpoc.exchange.ExchangeType
+import com.example.workoutpoc.exchange.HistorySummaries
 import com.example.workoutpoc.exchange.WeekProposal
-import com.example.workoutpoc.exchange.localExchange
+import com.example.workoutpoc.exchange.localContext
 import com.example.workoutpoc.exchange.toSessionResult
 import com.example.workoutpoc.home.HomePlanner
 import com.example.workoutpoc.planning.BriefStatus
@@ -46,6 +46,8 @@ data class GenerateUiState(
     /** That proposal, and how it differs from the previous week in one line. */
     val savedImportId: String? = null, val savedDigest: String? = null,
     val savedPlan: String? = null,
+    /** How many weeks are sent complete when the history has more and the earlier ones go summarised; null when all go complete. */
+    val completeWeeks: Int? = null,
     /** All days of the final week have records or an explicit not-performed mark. */
     val cycleReady: Boolean = false
 ) {
@@ -140,12 +142,11 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
         replacing = supersedes
         mutableUi.value = mutableUi.value.copy(savedWeek = null, savedImportId = null, savedDigest = null, savedPlan = null, questions = null)
         val key = app.apiKey.key() ?: throw AgentException("Guarda primero tu llave API de Claude.")
-        // Building and encoding the whole history is kept off the main thread.
-        val (data, defaultJson) = withContext(Dispatchers.Default) { app.localExchange(ExchangeType.TrainingContext).let { it to ExchangeCodec.compact.encodeToString(it) } }
-        val context = data.context!!
+        // Everything here is decided with the whole history; only what is sent has its older weeks summarised.
+        val local = withContext(Dispatchers.Default) { app.localContext() }
+        val context = local.full
         app.weekAnnotations.restore()
         val annotations = app.weekAnnotations.annotations.value
-        val states = (app.repository.archived.value.sessions + app.repository.state.value).distinctBy { it.sessionId }
         // A regeneration asks for one saved week: its brief replaces the next-week brief the context would otherwise carry.
         val brief = if (regenerates == null) context.nextWeeks.firstOrNull()
             ?: throw AgentException("No hay plan activo. Activa uno en Planes de periodización.")
@@ -153,14 +154,19 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
                 val outline = context.outlines.firstOrNull { it.programId == regenerates.first }
                     ?: throw AgentException("El plan de esta semana ya no está activo.")
                 val program = context.programs.find { it.id == regenerates.first }
-                PlanOutlines.regenerationBrief(outline, program, context.history.sessions, regenerates.second, weekProgress(program, states, annotations))
+                PlanOutlines.regenerationBrief(outline, program, context.history.sessions, regenerates.second, weekProgress(program, local.sessions, annotations))
             }
-        val contextJson = if (regenerates == null) defaultJson else ExchangeCodec.compact.encodeToString(context.copy(nextWeeks = listOf(brief)))
         // Another version of a week is never a new plan, even when the cycle ended meanwhile.
-        val newCycle = regenerates == null && previous == null && HomePlanner.summary(context.programs, context.outlines, states, annotations).cycleComplete
+        val newCycle = regenerates == null && previous == null && HomePlanner.summary(context.programs, context.outlines, local.sessions, annotations).cycleComplete
         if (!newCycle && previous == null && brief.status == BriefStatus.CYCLE_COMPLETE)
             throw AgentException("Termina de registrar los días de la última semana antes de generar el nuevo plan.")
         if (!newCycle && brief.status != BriefStatus.READY) throw AgentException(brief.message)
+        // Building and encoding a long history is kept off the main thread.
+        val (contextJson, completeWeeks) = withContext(Dispatchers.Default) {
+            val data = local.toPackage(if (regenerates == null) context.nextWeeks else listOf(brief))
+            ExchangeCodec.compact.encodeToString(data) to data.context!!.historySummary?.completeWeeks
+        }
+        mutableUi.value = mutableUi.value.copy(completeWeeks = completeWeeks)
         app.proposals.restore(); app.exchanges.restore()
         val taken = (app.exchanges.archive.value.packages.mapNotNull { it.proposal }.map { it.id to it.version } +
             app.proposals.state.value.decisions.map { it.proposalId to it.version }).toSet()
@@ -169,7 +175,7 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
         chat = opened; week = brief.weekNumber
         if (newCycle) {
             val archived = app.exchanges.archive.value.packages.mapNotNull { it.outline }
-            val started = PlanGeneration(opened, data.context!!, archived, cycleComplete = newCycle)
+            val started = PlanGeneration(opened, context, archived, cycleComplete = newCycle)
             planGeneration = started
             show(started.start(contextJson, LocalDate.now().toString(), note))
         } else {
@@ -236,6 +242,7 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
         // Only the plan and its brief are needed to draw the screen; the full context is built when generating.
         val regenerating = regenerationWeek
         var refused: String? = null
+        var completeWeeks: Int? = null
         val (outline, brief, cycleReady) = withContext(Dispatchers.Default) {
             app.outlines.restore(); app.programs.restore(); app.repository.restore(); app.weekAnnotations.restore()
             val active = app.outlines.outlines.value.active.firstOrNull()
@@ -250,6 +257,8 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
                     try { PlanOutlines.regenerationBrief(o, program, sessions, weekId, progress) }
                     catch (e: IllegalArgumentException) { refused = e.message; null }
                 } ?: PlanOutlines.brief(o, program, sessions, progress)
+            }.also { brief ->
+                if (HistorySummaries.summarises(states, app.programs.library.value.programs, listOfNotNull(brief))) completeWeeks = HistorySummaries.COMPLETE_WEEKS
             }, summary.cycleComplete && (regenerating == null || refused != null))
         }
         // Asked for while this was loading: the refresh that came with it was ignored, so what was read is of another week.
@@ -261,7 +270,7 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
         app.proposals.restore(); app.exchanges.restore()
         val decided = app.proposals.state.value.decisions.map { it.importId }.toSet()
         mutableUi.value = mutableUi.value.copy(ready = true, key = app.apiKey.status.value, outline = outline,
-            brief = brief, cycleReady = cycleReady,
+            brief = brief, cycleReady = cycleReady, completeWeeks = completeWeeks,
             pending = app.exchanges.archive.value.packages.count { it.proposal?.programId == outline?.programId && outline != null && it.importId !in decided },
             message = keyProblem ?: refused ?: mutableUi.value.message)
     }
