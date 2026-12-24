@@ -63,6 +63,6 @@ class SessionCommentRepository(private val store: DataStore<SessionCommentLog>) 
         mutable.value = store.updateData { log }
     }
 
-    internal val backupStore get() = BackupStore(mutex,
-        { it.copy(comments = store.data.first()) }, { replaceAllLocked(it.comments) })
+    internal val backupStore get() = BackupStore(mutex, { it.copy(comments = store.data.first()) }, store,
+        reload = { mutable.value = store.data.first() }) { replaceAllLocked(it.comments) }
 }

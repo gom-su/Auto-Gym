@@ -24,12 +24,14 @@ import java.io.InputStream
 import java.io.OutputStream
 
 interface WorkoutStorage {
+    /** The document behind it, when there is one. */
+    val store: DataStore<*>? get() = null
     suspend fun read(): WorkoutState
     suspend fun write(state: WorkoutState)
 }
 
 /** Atomic DataStore snapshot; the repository publishes only after a successful write. */
-class DataStoreWorkoutStorage(private val store: DataStore<WorkoutState>) : WorkoutStorage {
+class DataStoreWorkoutStorage(override val store: DataStore<WorkoutState>) : WorkoutStorage {
     override suspend fun read(): WorkoutState = store.data.first()
     override suspend fun write(state: WorkoutState) { store.updateData { state } }
 }
@@ -134,6 +136,8 @@ object WorkoutSerializer : Serializer<WorkoutState> {
 data class WorkoutHistory(val schemaVersion: Int = 1, val sessions: List<WorkoutState> = emptyList())
 
 interface SessionHistory {
+    /** The document behind it, when there is one. */
+    val store: DataStore<*>? get() = null
     suspend fun read(): WorkoutHistory
     /** Returns false when the session was already archived. */
     suspend fun archive(session: WorkoutState): Boolean
@@ -151,7 +155,7 @@ class MemorySessionHistory : SessionHistory {
     override suspend fun replace(history: WorkoutHistory) { WorkoutHistorySerializer.validate(history); this.history = history }
 }
 
-class DataStoreSessionHistory(private val store: DataStore<WorkoutHistory>) : SessionHistory {
+class DataStoreSessionHistory(override val store: DataStore<WorkoutHistory>) : SessionHistory {
     override suspend fun read(): WorkoutHistory = store.data.first()
     override suspend fun archive(session: WorkoutState): Boolean {
         WorkoutValidation.validate(session)

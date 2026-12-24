@@ -86,8 +86,8 @@ class MeasurementRepository(private val store: DataStore<MeasurementLog>) {
     /** Replaces the whole store with a restored backup (see docs/FULL_BACKUP.md). The serializer validates it. */
     suspend fun replaceAll(log: MeasurementLog) = mutex.withLock { replaceAllLocked(log) }
     private suspend fun replaceAllLocked(log: MeasurementLog) { MeasurementCodec.validate(log); mutable.value = store.updateData { log } }
-    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex,
-        { it.copy(measurements = store.data.first()) }, { replaceAllLocked(it.measurements) })
+    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex, { it.copy(measurements = store.data.first()) }, store,
+        reload = { mutable.value = store.data.first() }) { replaceAllLocked(it.measurements) }
     /**
      * Applies a whole visit in one write, so it is stored completely or not at all. A measurement whose ID is already
      * stored replaces that one in place; the others are added. Repeating the same change leaves the store as it is.

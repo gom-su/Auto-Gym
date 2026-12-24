@@ -117,8 +117,8 @@ class WeekAnnotationRepository(private val store: DataStore<WeekAnnotations>) {
     /** Replaces the whole store with a restored backup (see docs/FULL_BACKUP.md). The serializer validates it. */
     suspend fun replaceAll(annotations: WeekAnnotations) = mutex.withLock { replaceAllLocked(annotations) }
     private suspend fun replaceAllLocked(annotations: WeekAnnotations) { WeekAnnotationsSerializer.validate(annotations); mutable.value = store.updateData { annotations } }
-    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex,
-        { it.copy(weekAnnotations = store.data.first()) }, { replaceAllLocked(it.weekAnnotations) })
+    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex, { it.copy(weekAnnotations = store.data.first()) }, store,
+        reload = { mutable.value = store.data.first() }) { replaceAllLocked(it.weekAnnotations) }
     /** Returns the total of removed annotations: deloads, not-performed marks and repeats. */
     suspend fun removeProgram(programId: String): Int = mutex.withLock {
         val current = store.data.first()

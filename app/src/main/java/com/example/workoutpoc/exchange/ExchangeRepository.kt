@@ -54,8 +54,8 @@ class ExchangeRepository(private val store: DataStore<ExchangeArchive>) {
     }
 
     private suspend fun replaceAllLocked(archive: ExchangeArchive) { ExchangeArchiveSerializer.validate(archive); mutableArchive.value = store.updateData { archive } }
-    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex,
-        { it.copy(exchanges = store.data.first()) }, { replaceAllLocked(it.exchanges) })
+    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex, { it.copy(exchanges = store.data.first()) }, store,
+        reload = { mutableArchive.value = store.data.first() }) { replaceAllLocked(it.exchanges) }
     /** A single atomic write; imports are archive entries, never approvals or executable state. */
     suspend fun save(data: ExchangePackage): Boolean = mutex.withLock {
         ExchangeCodec.encode(data)

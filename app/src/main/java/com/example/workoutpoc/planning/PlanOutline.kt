@@ -355,8 +355,8 @@ class PlanOutlineRepository(private val store: DataStore<PlanOutlineStore>) {
     /** Replaces the whole store with a restored backup (see docs/FULL_BACKUP.md). The serializer validates it. */
     suspend fun replaceAll(outlines: PlanOutlineStore) = mutex.withLock { replaceAllLocked(outlines) }
     private suspend fun replaceAllLocked(outlines: PlanOutlineStore) { PlanOutlineStoreSerializer.validate(outlines); mutable.value = store.updateData { outlines } }
-    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex,
-        { it.copy(planOutlines = store.data.first()) }, { replaceAllLocked(it.planOutlines) })
+    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex, { it.copy(planOutlines = store.data.first()) }, store,
+        reload = { mutable.value = store.data.first() }) { replaceAllLocked(it.planOutlines) }
 
     suspend fun removeProgram(programId: String): Int = mutex.withLock {
         val current = store.data.first()

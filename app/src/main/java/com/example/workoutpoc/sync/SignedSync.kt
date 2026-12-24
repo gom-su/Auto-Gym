@@ -118,6 +118,9 @@ class SyncRepository(private val store: DataStore<SyncState>, private val now: (
     private val mutable = MutableStateFlow(SyncState())
     val state = mutable.asStateFlow()
     suspend fun restore() = mutex.withLock { mutable.value = store.data.first() }
+    /** Only to set a damaged document aside: these keys are never part of a backup, neither read nor written. */
+    internal val backupStore get() = com.example.workoutpoc.backup.BackupStore(mutex, { data -> store.data.first(); data }, store,
+        reload = { mutable.value = store.data.first() }) { }
     suspend fun pair(): PairedKey = mutex.withLock {
         val key = SignedSync.newKey(now())
         mutable.value = store.updateData { it.copy(keys = it.keys + key) }
