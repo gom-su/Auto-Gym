@@ -159,11 +159,16 @@ internal class AutomaticCopies(
     }
 
     /** Removes what [CopyRetention] no longer keeps. Only called once a newer copy is published and verified. */
-    suspend fun prune() = lock.withLock {
-        val copies = dated().associateBy { it.name }
-        for (name in CopyRetention.expired(copies.keys.toList(), { recordsIn(copies.getValue(it)) })) {
-            storage.delete(copies.getValue(name))
-            held -= name
+    suspend fun prune() {
+        // With a long history each one takes a while to read: a copy somebody waits for gets its turn in between.
+        val unread = lock.withLock { dated().takeIf { it.size > CopyRetention.RECENT }.orEmpty() }
+        for (copy in unread) lock.withLock { recordsIn(copy) }
+        lock.withLock {
+            val copies = dated().associateBy { it.name }
+            for (name in CopyRetention.expired(copies.keys.toList(), { recordsIn(copies.getValue(it)) })) {
+                storage.delete(copies.getValue(name))
+                held -= name
+            }
         }
     }
 
