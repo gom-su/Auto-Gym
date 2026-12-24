@@ -99,7 +99,7 @@ internal class DeviceDamagedCopies(private val context: Context) : DamagedCopies
         override fun newestBackup(): ByteArray? {
             val uri = resolver.query(collection, arrayOf(MediaStore.MediaColumns._ID),
                 "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
-                arrayOf(path, context.packageName, "$BACKUP_PREFIX%"), "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")
+                arrayOf(path, context.packageName, "%$BACKUP%"), "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")
                 ?.use { if (it.moveToFirst()) ContentUris.withAppendedId(collection, it.getLong(0)) else null } ?: return null
             // Deleted with a file manager: there is nothing to set apart.
             return try { read(uri) } catch (_: FileNotFoundException) { null }
@@ -124,13 +124,13 @@ internal class DeviceDamagedCopies(private val context: Context) : DamagedCopies
             return { file.delete() }
         }
 
-        override fun newestBackup(): ByteArray? = directory().listFiles { file -> file.isFile && file.name.startsWith(BACKUP_PREFIX) }
+        override fun newestBackup(): ByteArray? = directory().listFiles { file -> file.isFile && BACKUP in file.name }
             ?.maxByOrNull { it.lastModified() }?.readBytes()
     }
 
     private companion object {
         const val FOLDER = "Auto-Gym"
-        /** Every automatic backup starts like this. */
-        const val BACKUP_PREFIX = "auto-gym-respaldo"
+        /** In the name of every automatic backup, and in none of the copies kept here. */
+        const val BACKUP = "respaldo"
     }
 }
