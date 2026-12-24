@@ -21,7 +21,7 @@ fun ExchangeScreen(archive: ExchangeArchive, ui: ExchangeUiState, onBack: () -> 
     onRetry: () -> Unit, onSelect: (ExchangePackage) -> Unit, onGenerate: (ExchangeType) -> Unit,
     onExport: (Boolean) -> Unit, onCopy: (Boolean) -> Unit,
     sync: com.example.workoutpoc.sync.SyncState = com.example.workoutpoc.sync.SyncState(),
-    onPair: () -> Unit = {}, onRevoke: (String) -> Unit = {}, onCopyKey: (String) -> Unit = {}) {
+    onPair: () -> Unit = {}, onRevoke: (String) -> Unit = {}, onCopyKey: (String) -> Unit = {}, keysReadable: Boolean = true) {
     var text by remember { mutableStateOf("") }
     var includeMeasurements by rememberSaveable(ui.preview?.importId) { mutableStateOf(false) }
     val previewChunks = remember(ui.preview) { ui.preview?.let { ExchangeCodec.json.encodeToString(it).chunked(4000) }.orEmpty() }
@@ -51,7 +51,8 @@ fun ExchangeScreen(archive: ExchangeArchive, ui: ExchangeUiState, onBack: () -> 
             }
             item { SectionHeader("Envíos firmados (MCP)",
                 supporting = "Empareja un servidor remoto con una clave. Sus propuestas firmadas se verifican (firma, clave vigente, tipo permitido, antigüedad y repetición) antes de previsualizarlas, y siguen pendientes de tu aprobación. Cualquier otro envío firmado se rechaza.") }
-            item { SecondaryAction("Generar clave de emparejamiento", onPair, enabled = ui.ready && !ui.busy, icon = AppIcons.Key) }
+            if (!keysReadable) item { Banner("No se pueden leer tus claves de emparejamiento, así que por ahora se rechaza cualquier envío firmado. En Ajustes → Recuperar datos puedes ver qué hacer.", tone = Tone.Warning) }
+            else item { SecondaryAction("Generar clave de emparejamiento", onPair, enabled = ui.ready && !ui.busy, icon = AppIcons.Key) }
             items(sync.keys, key = { "key-${it.keyId}" }) { k ->
                 ContentCard {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {

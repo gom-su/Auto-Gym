@@ -36,9 +36,11 @@ val MaxContentWidth: Dp = 720.dp
 /**
  * Set by a bottom-navigation tab that shows an existing screen as its root: the screen then takes the tab's
  * [title], shows no Up arrow (a tab root has nowhere to go up to), adds the tab's [actions] (the Ajustes gear) and
- * pins the tab's [header] (for example its section tabs) under the top bar.
+ * pins the tab's [header] (for example its section tabs) under the top bar. [notice] is about the whole app and comes first
+ * in the content, scrolling with it.
  */
-class TabRoot(val title: String, val actions: @Composable RowScope.() -> Unit = {}, val header: (@Composable () -> Unit)? = null)
+class TabRoot(val title: String, val actions: @Composable RowScope.() -> Unit = {}, val header: (@Composable () -> Unit)? = null,
+              val notice: (@Composable () -> Unit)? = null)
 
 val LocalTabRoot = staticCompositionLocalOf<TabRoot?> { null }
 
@@ -98,6 +100,7 @@ fun AppScreen(
                 contentPadding = PaddingValues(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.sm, bottom = Spacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
+                if (!drillUp) root?.notice?.let { item(key = "notice") { it() } }
                 content()
             }
         }

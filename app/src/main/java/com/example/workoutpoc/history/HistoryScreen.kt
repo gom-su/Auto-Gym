@@ -18,6 +18,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.workoutpoc.catalog.UnitEdit
 import com.example.workoutpoc.catalog.editRememberingUnits
+import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.domain.SetStatus
 import com.example.workoutpoc.domain.loadLabel
 import com.example.workoutpoc.domain.realUnit
@@ -64,7 +65,7 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
                 pendingCsv = HistoryCsv.encode(app.repository.archived.value.sessions, app.repository.state.value, now)
                 onReady("auto-gym-historial-${java.time.LocalDate.now()}.csv")
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo preparar el CSV. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo preparar el CSV. Tus datos se conservan. Reintenta.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
         }
     }
@@ -105,7 +106,7 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
             catch (e: com.example.workoutpoc.domain.WorkoutEditException) {
                 mutableUi.value = mutableUi.value.copy(message = e.message ?: "Revisa los datos de la sesión.")
             }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo guardar la sesión. Tus datos se conservan.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo guardar la sesión. Tus datos se conservan.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
             // The reload keeps the confirmation on screen instead of clearing it.
             if (saved) load(done)
@@ -126,7 +127,7 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
                 mutableUi.value = mutableUi.value.copy(deleting = preview,
                     message = if (preview == null) "Esta sesión ya no está en el historial." else null)
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudieron leer los datos de la sesión. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudieron leer los datos de la sesión. Reintenta.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
         }
     }
@@ -149,7 +150,7 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
             } catch (e: CancellationException) { throw e }
             // The refusal of a session in progress is written for the user.
             catch (e: IllegalStateException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo borrar la sesión. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo borrar la sesión. Tus datos se conservan. Reintenta.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
             if (deleted) {
                 load("Sesión borrada: ${target.dayName}" + (target.startedAtMillis?.let { ", ${ShortDate.format(it.local())}" } ?: "") + ".")
@@ -168,12 +169,13 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
         mutableUi.value = mutableUi.value.copy(busy = true, message = message)
         viewModelScope.launch {
             try {
-                app.repository.restore()
+                // The archived sessions are of use without the current one, which the tab announces.
+                app.repository.restoreReadable()
                 val archivedIds = app.repository.archived.value.sessions.map { it.sessionId }.toSet()
                 mutableUi.value = mutableUi.value.copy(ready = true, editable = archivedIds,
                     sessions = history(app.repository.archived.value.sessions, app.repository.state.value, System.currentTimeMillis()))
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo leer el historial. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo leer el historial. Tus datos se conservan. Reintenta.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
         }
     }

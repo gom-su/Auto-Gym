@@ -47,6 +47,9 @@ class UnreadableDataException(val part: DataPart, val problem: ReadProblem, caus
 /** The unreadable document behind this failure, if that is what it was. */
 fun Throwable.unreadableData(): UnreadableDataException? = generateSequence(this) { it.cause }.take(10).firstNotNullOfOrNull { it as? UnreadableDataException }
 
+/** What to tell the person about this failure: the part that could not be read or, when it was something else, [otherwise]. */
+fun Throwable.messageOr(otherwise: String): String = unreadableData()?.message ?: otherwise
+
 fun unreadableMessage(part: DataPart, problem: ReadProblem): String = when (problem) {
     ReadProblem.DAMAGED -> "${cannotRead(listOf(part))}. En Ajustes → Recuperar datos puedes ver qué hacer."
     ReadProblem.NEWER -> "${part.title} ${if (part.plural) "se guardaron" else "se guardó"} con una versión más nueva de Auto-Gym. Actualiza la aplicación."

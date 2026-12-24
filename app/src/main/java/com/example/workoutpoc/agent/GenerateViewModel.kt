@@ -3,6 +3,7 @@ package com.example.workoutpoc.agent
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.exchange.ExchangeCodec
 import com.example.workoutpoc.exchange.ExchangeType
 import com.example.workoutpoc.exchange.WeekProposal
@@ -284,7 +285,7 @@ class GenerateViewModel(application: Application) : AndroidViewModel(application
             // AgentException, and validation and proposal errors, are already worded for the user.
             catch (e: AgentException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
             catch (e: IllegalArgumentException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo completar la generación. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo completar la generación. Tus datos se conservan. Reintenta.")) }
             finally {
                 // Without questions waiting there is no conversation to continue: close the client.
                 if (mutableUi.value.questions == null) discard()

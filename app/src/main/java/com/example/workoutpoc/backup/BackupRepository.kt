@@ -30,7 +30,7 @@ import java.time.Instant
 /** A binding to a repository, also usable with fault-injecting stores in persistence tests. */
 internal class BackupStore(
     val mutex: Mutex, val read: suspend (BackupData) -> BackupData, store: DataStore<*>? = null,
-    /** Shows what the document holds after a rescue wrote it without the repository. */
+    /** Reads the document again and shows it: a rescue may have written it without the repository. */
     val reload: suspend () -> Unit = {},
     /** Turns what a backup says into what this device has to write. Runs before anything is written. */
     val prepare: (BackupData) -> BackupData = { it },
@@ -46,6 +46,8 @@ data class UnreadableDocument(val problem: ReadProblem, val digest: String?)
 /** What the device holds. The parts in [unreadable] have their default value in [data], which says nothing about them. */
 data class DeviceSnapshot(val data: BackupData, val unreadable: Map<DataPart, UnreadableDocument> = emptyMap()) {
     fun parts(problem: ReadProblem): List<DataPart> = unreadable.filterValues { it.problem == problem }.keys.sorted()
+    /** A backup would write over these, and only what is damaged may be replaced. The pairing keys are never in a backup. */
+    val blocking: List<DataPart> get() = unreadable.filter { (part, document) -> part != DataPart.SYNC && document.problem != ReadProblem.DAMAGED }.keys.sorted()
 }
 
 
@@ -60,6 +62,7 @@ class BackupRepository internal constructor(private val workout: WorkoutReposito
                                             /** Never part of a backup: the pairing keys can only be set aside. */
                                             private val sync: BackupStore? = null, private val copies: DamagedCopies? = null) {
     private val mutex = Mutex()
+    val copiesFolder: String? get() = copies?.folder
 
     constructor(workout: WorkoutRepository, programs: ProgramRepository, outlines: PlanOutlineRepository,
                 exchanges: ExchangeRepository, proposals: ProposalRepository, measurements: MeasurementRepository,
@@ -104,9 +107,9 @@ class BackupRepository internal constructor(private val workout: WorkoutReposito
         device.data
     }
 
-    /** Reads every store again, each on its own, and leaves the outcome in the health board. */
+    /** Reads every store again, each on its own: what can be read is shown, and what cannot stays in the health board. */
     suspend fun diagnose() {
-        for (store in listOfNotNull(sync) + stores) store.mutex.withLock { try { store.read(BackupData()) } catch (_: UnreadableDataException) { } }
+        for (store in listOfNotNull(sync) + stores) store.mutex.withLock { try { store.reload() } catch (_: UnreadableDataException) { } }
         workout.restoreReadable()
     }
 
@@ -121,8 +124,7 @@ class BackupRepository internal constructor(private val workout: WorkoutReposito
         BackupCodec.encode(data, Instant.EPOCH, BackupApp("validation", 1))
         return withStores { stores ->
             val before = read(stores)
-            before.unreadable.entries.firstOrNull { it.value.problem != ReadProblem.DAMAGED }?.let { (part, document) ->
-                throw BackupException("${unreadableMessage(part, document.problem)} No se reemplazó nada.") }
+            before.blocking.firstOrNull()?.let { throw BackupException("${unreadableMessage(it, before.unreadable.getValue(it).problem)} No se reemplazó nada.") }
             if (before.data.sessionInProgress) throw BackupException("Hay una sesión en curso. Termínala o ciérrala antes de restaurar. No se reemplazó nada.")
             if (before.data != reviewed.data || before.unreadable != reviewed.unreadable - DataPart.SYNC)
                 throw BackupException("Los datos del dispositivo cambiaron. Vuelve a elegir el respaldo y revisa la comparación. No se reemplazó nada.")

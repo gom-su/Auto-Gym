@@ -6,9 +6,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.workoutpoc.data.DataPart
 import com.example.workoutpoc.home.HomeUiState
 import com.example.workoutpoc.ui.*
 import com.example.workoutpoc.ui.theme.Spacing
+
+private const val UNKNOWN = "No se puede leer"
 
 /** One step of the weekly cycle, with what the app knows about it right now. */
 private data class Step(val title: String, val status: String, val tone: Tone, val detail: String, val action: String, val onClick: () -> Unit)
@@ -24,21 +27,25 @@ fun AgentScreen(home: HomeUiState, onPlans: () -> Unit, onQuestions: () -> Unit,
     val summary = home.summary
     val week = summary?.week
     val toPlan = summary?.weekToPlan
+    // A part that cannot be read is not "none": its step says that it does not know.
+    fun unknown(vararg parts: DataPart) = parts.any { it in home.unread }
+    val questionsUnknown = unknown(DataPart.EXERCISES, DataPart.PLANNING_ANSWERS)
+    val proposalsUnknown = unknown(DataPart.EXCHANGES, DataPart.PROPOSALS)
     val steps = listOf(
         Step("Enviar contexto al agente",
-            when { summary?.cycleComplete == true -> "Ciclo terminado"; toPlan != null -> "Semana $toPlan por planificar"; week != null -> "Semana ${week.number} en curso"; else -> "Sin programa" },
+            when { home.summaryNeeds.isNotEmpty() || home.failed && summary == null -> UNKNOWN; summary?.cycleComplete == true -> "Ciclo terminado"; toPlan != null -> "Semana $toPlan por planificar"; week != null -> "Semana ${week.number} en curso"; else -> "Sin programa" },
             if (toPlan != null) Tone.Warning else Tone.Info,
             "Prepara el contexto local y cópialo o expórtalo; con el servidor MCP, expórtalo como archivo de contexto.",
             "Preparar contexto", onExchange),
         Step("Responder sus preguntas",
-            if (home.openQuestions > 0) "${home.openQuestions} sin responder" else "Ninguna abierta",
-            if (home.openQuestions > 0) Tone.Warning else Tone.Success,
+            if (questionsUnknown) UNKNOWN else if (home.openQuestions > 0) "${home.openQuestions} sin responder" else "Ninguna abierta",
+            if (questionsUnknown) Tone.Info else if (home.openQuestions > 0) Tone.Warning else Tone.Success,
             "Lo que falta para planificar; tus respuestas viajan en el próximo contexto.", "Ver preguntas", onQuestions),
         Step("Importar su propuesta", "Archivo o envío firmado", Tone.Info,
             "Un archivo JSON o un envío firmado del servidor MCP. También puedes pegarlo en Intercambio JSON.", "Importar archivo", onImport),
         Step("Revisar y aprobar",
-            if (home.pendingProposals > 0) "${home.pendingProposals} por revisar" else "Ninguna pendiente",
-            if (home.pendingProposals > 0) Tone.Warning else Tone.Success,
+            if (proposalsUnknown) UNKNOWN else if (home.pendingProposals > 0) "${home.pendingProposals} por revisar" else "Ninguna pendiente",
+            if (proposalsUnknown) Tone.Info else if (home.pendingProposals > 0) Tone.Warning else Tone.Success,
             "Reglas, cambios explicados y tu decisión. Aprobar añade la semana a tu programa.", "Ver propuestas", onProposals),
     )
     AppScreen("Agente", "", {}, busy = !home.ready) {

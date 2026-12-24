@@ -239,22 +239,28 @@ data class BackupCounts(
     val exchanges: Int, val decisions: Int, val measurements: Int, val exercises: Int, val aliases: Int, val answers: Int,
     val annotations: Int, val migrations: Int, val session: String
 ) {
-    fun rows(): List<Pair<String, String>> = listOf(
-        "Sesiones registradas" to "$sessions",
-        "Series registradas" to "$sets" + if (setEdits > 0) " ($setEdits versiones anteriores)" else "",
-        "Entradas de cardio" to "$cardio",
-        "Sesión actual" to session,
-        "Programas" to "$programs" + if (weeks > 0) " ($weeks semanas)" else "",
-        "Planes de periodización" to "$plans",
-        "Intercambios archivados" to "$exchanges",
-        "Decisiones sobre propuestas" to "$decisions",
-        "Mediciones corporales" to "$measurements",
-        "Ejercicios del catálogo" to "$exercises" + if (aliases > 0) " ($aliases alias)" else "",
-        "Respuestas de planificación" to "$answers",
-        "Descargas, días no realizados, semanas repetidas y metas" to "$annotations",
-        "Migraciones de Obsidian" to "$migrations"
-    )
+    /** What depends on a part of [unreadable] is not a number: zero would read as "there is none". */
+    fun rows(unreadable: Set<DataPart> = emptySet()): List<Pair<String, String>> {
+        fun row(label: String, value: String, vararg from: DataPart) = label to if (from.any { it in unreadable }) CANNOT_READ else value
+        return listOf(
+            row("Sesiones registradas", "$sessions", DataPart.SESSION, DataPart.HISTORY),
+            row("Series registradas", "$sets" + if (setEdits > 0) " ($setEdits versiones anteriores)" else "", DataPart.SESSION, DataPart.HISTORY),
+            row("Entradas de cardio", "$cardio", DataPart.SESSION, DataPart.HISTORY),
+            row("Sesión actual", session, DataPart.SESSION),
+            row("Programas", "$programs" + if (weeks > 0) " ($weeks semanas)" else "", DataPart.PROGRAMS),
+            row("Planes de periodización", "$plans", DataPart.PLAN_OUTLINES),
+            row("Intercambios archivados", "$exchanges", DataPart.EXCHANGES),
+            row("Decisiones sobre propuestas", "$decisions", DataPart.PROPOSALS),
+            row("Mediciones corporales", "$measurements", DataPart.MEASUREMENTS),
+            row("Ejercicios del catálogo", "$exercises" + if (aliases > 0) " ($aliases alias)" else "", DataPart.EXERCISES),
+            row("Respuestas de planificación", "$answers", DataPart.PLANNING_ANSWERS),
+            row("Descargas, días no realizados, semanas repetidas y metas", "$annotations", DataPart.WEEK_ANNOTATIONS),
+            row("Migraciones de Obsidian", "$migrations", DataPart.MIGRATIONS)
+        )
+    }
 }
+
+const val CANNOT_READ = "no se puede leer"
 
 fun BackupData.counts(): BackupCounts {
     val recorded = (history.sessions + workout).distinctBy { it.sessionId }.filter { it.records.isNotEmpty() || it.cardio.isNotEmpty() }

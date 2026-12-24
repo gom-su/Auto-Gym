@@ -27,6 +27,8 @@ import com.example.workoutpoc.domain.currentCardio
 import com.example.workoutpoc.domain.WorkoutState
 import com.example.workoutpoc.planning.DayAdherence
 import com.example.workoutpoc.planning.DayStatus
+import com.example.workoutpoc.data.DataPart
+import com.example.workoutpoc.data.spanishList
 import com.example.workoutpoc.planning.SessionPlan
 import com.example.workoutpoc.planning.trainingDescription
 import com.example.workoutpoc.ui.*
@@ -71,7 +73,7 @@ fun HomeScreen(
     // The day whose cardio is being recorded: of this week, or the pending one of the week just finished.
     var cardioOf by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingCardio = home.summary?.pendingCardio
-    AppScreen("Hoy", "", {}, busy = !ready || !home.ready || home.busy, message = home.message.takeIf { !loaded },
+    AppScreen("Hoy", "", {}, busy = !ready && DataPart.SESSION !in home.unread || !home.ready || home.busy, message = home.message.takeIf { !loaded },
         messageAction = if (home.canUndo) "Deshacer" to actions.undo else null) {
         error?.let { item { Banner(it, tone = Tone.Error, action = { TextButton(onClick = onRetry) { Text("Reintentar") } }) } }
         if (home.failed) item { Banner("No se pudo leer el resumen de hoy. Tus datos se conservan.", tone = Tone.Error) }
@@ -101,7 +103,14 @@ fun HomeScreen(
                         QuietAction("Registrar cardio sin cronómetro", { cardioOf = shown.id }, enabled = enabled, icon = AppIcons.Check, fill = true)
                 }
             }
-        } else if (!loaded && home.ready) item {
+        } else if (!loaded && home.summaryNeeds.isNotEmpty()) item {
+            ContentCard {
+                Text("No se puede saber qué día toca", style = MaterialTheme.typography.titleLarge)
+                SupportingText("Para eso hace falta leer ${home.summaryNeeds.map { it.label }.spanishList()}." +
+                    if (DataPart.PROGRAMS !in home.unread) " Tus programas siguen en Plan." else "")
+                if (DataPart.PROGRAMS !in home.unread) SecondaryAction("Ir a Plan", { onLink(HomeLink.Plan) }, icon = AppIcons.Calendar)
+            }
+        } else if (!loaded && home.ready && !home.failed) item {
             val toPlan = home.summary?.weekToPlan
             ContentCard {
                 if (home.summary?.cycleComplete == true) {
@@ -160,7 +169,7 @@ fun HomeScreen(
                 add(if (home.summary.outline != null) Triple("Generar la semana ${home.summary.weekToPlan} con el agente", AppIcons.Agent, HomeLink.Generate)
                     else Triple("Enviar contexto al agente para la semana ${home.summary.weekToPlan}", AppIcons.Swap, HomeLink.Exchange))
             val days = home.daysSinceMeasurement
-            if (home.ready && (days == null || days >= MEASUREMENT_REMINDER_DAYS))
+            if (home.ready && !home.failed && DataPart.MEASUREMENTS !in home.unread && (days == null || days >= MEASUREMENT_REMINDER_DAYS))
                 add(Triple(if (days == null) "Registra tu primera medición corporal" else "Toca medir: última medición hace $days días", AppIcons.Scale, HomeLink.Body))
         }
         if (pending.isNotEmpty() || missing != null) {

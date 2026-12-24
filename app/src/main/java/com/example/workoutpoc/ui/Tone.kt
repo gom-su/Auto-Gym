@@ -14,7 +14,7 @@ fun toneOf(message: String): Tone {
     return when {
         // "Ya estaba importado… no se crearán duplicados" is reassurance, not a failure.
         any("ya estaba") -> Tone.Info
-        any("no se pudo", "no se pudieron", "no se guardó", "no se ha reemplazado", "incompatible", "inválid", "no válid", "ilegible",
+        any("no se pudo", "no se pudieron", "no se puede leer", "no se pueden leer", "sin poder leerse", "no se guardó", "no se ha reemplazado", "incompatible", "inválid", "no válid", "ilegible",
             "fuera de rango", "duplicad", "supera", "rechazado", "conflicto", "contenido diferente", "interrumpi", "no coincide",
             "no existe", "no encontrad", "demasiad", "error", "falló") ||
             Regex("no (es|contiene) .*válid").containsMatchIn(m) -> Tone.Error

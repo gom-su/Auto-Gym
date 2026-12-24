@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.exchange.ExchangeType
 import com.example.workoutpoc.exchange.toSessionResult
 import com.example.workoutpoc.ui.*
@@ -54,7 +55,7 @@ class PlanViewModel(application: Application) : AndroidViewModel(application) {
                 app.weekAnnotations.restore(); app.proposals.restore(); app.comments.restore()
                 mutableUi.value = mutableUi.value.copy(deleteTarget = entry, deleteCounts = deletion.preview(entry.outline.programId), message = null)
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo leer los datos del plan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo leer los datos del plan. Reintenta.")) }
         }
     }
 
@@ -117,7 +118,7 @@ class PlanViewModel(application: Application) : AndroidViewModel(application) {
             catch (e: IllegalArgumentException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
             // Refusals written for the user (for example, a session of this plan still in progress).
             catch (e: IllegalStateException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo leer o guardar el plan. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo leer o guardar el plan. Tus datos se conservan. Reintenta.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
         }
     }

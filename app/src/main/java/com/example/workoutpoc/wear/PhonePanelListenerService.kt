@@ -1,6 +1,7 @@
 package com.example.workoutpoc.wear
 
 import android.util.Log
+import com.example.workoutpoc.data.UnreadableDataException
 import com.example.workoutpoc.wearprotocol.PanelProtocol
 import com.example.workoutpoc.wearprotocol.PanelReply
 import com.example.workoutpoc.wearprotocol.ReplyResult
@@ -21,7 +22,8 @@ class PhonePanelListenerService : WearableListenerService() {
         val completion = TaskCompletionSource<ByteArray>()
         workoutApp.scope.launch(Dispatchers.Default) {
             val reply = try {
-                workoutApp.catalog.restore()
+                // It only adds names: a damaged one must not take the controls away.
+                try { workoutApp.catalog.restore() } catch (_: UnreadableDataException) { }
                 workoutApp.wearBridge.handler.reply(path, request)
             } catch (e: CancellationException) {
                 completion.trySetException(e)

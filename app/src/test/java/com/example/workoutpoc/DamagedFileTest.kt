@@ -62,6 +62,7 @@ class DamagedFileTest {
     }
 
     private class Kept : DamagedCopies {
+        override val folder = "Descargas"
         val documents = mutableMapOf<DataPart, ByteArray>()
         var lastBackup = false
         var failure: Exception? = null

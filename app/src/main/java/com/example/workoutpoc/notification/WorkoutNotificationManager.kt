@@ -18,6 +18,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.workoutpoc.MainActivity
 import com.example.workoutpoc.R
+import com.example.workoutpoc.data.DataPart
 import com.example.workoutpoc.data.activePlan
 import com.example.workoutpoc.domain.*
 import com.example.workoutpoc.presentation.*
@@ -58,7 +59,9 @@ class WorkoutNotificationManager(private val context: Context) {
         manager.deleteNotificationChannel(SILENT_CHANNEL)
     }
 
-    private val onLockScreen: Boolean get() = context.workoutApp.settings.settings.value.lockScreenControls
+    /** Settings that cannot be read may say no, so until then nothing is shown there. */
+    private val onLockScreen: Boolean get() = DataPart.SETTINGS !in context.workoutApp.health.problems.value &&
+        context.workoutApp.settings.settings.value.lockScreenControls
 
     private fun openEditor(s: WorkoutState, lastRecord: Boolean = false): PendingIntent {
         val record = s.records.lastOrNull().takeIf { lastRecord && s.source != null }

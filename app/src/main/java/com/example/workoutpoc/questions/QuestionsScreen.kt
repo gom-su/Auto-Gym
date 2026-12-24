@@ -1,5 +1,6 @@
 package com.example.workoutpoc.questions
 
+import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.ui.*
 import com.example.workoutpoc.ui.theme.AppTheme
 import com.example.workoutpoc.ui.theme.Spacing
@@ -59,7 +60,7 @@ class QuestionsViewModel(application: Application) : AndroidViewModel(applicatio
             catch (e: CancellationException) { throw e }
             catch (e: CatalogException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
             catch (e: IllegalArgumentException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo guardar. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo guardar. Tus datos se conservan. Reintenta.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
         }
     }

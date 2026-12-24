@@ -4,6 +4,8 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.data.UnreadableDataException
+import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.workoutApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +32,8 @@ class ProgramViewModel(application: Application) : AndroidViewModel(application)
 
     fun restore() = operation {
         repository.restore()
-        getApplication<Application>().workoutApp.weekAnnotations.restore()
+        // They only mark weeks as deloads. The tab announces it when they cannot be read.
+        try { getApplication<Application>().workoutApp.weekAnnotations.restore() } catch (_: UnreadableDataException) { }
         mutableUi.value = mutableUi.value.copy(ready = true, message = null)
     }
     fun previewText(text: String) = operation { prepare(text) }
@@ -80,7 +83,7 @@ class ProgramViewModel(application: Application) : AndroidViewModel(application)
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: ProgramValidationException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo leer o guardar el programa. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo leer o guardar el programa. Tus datos se conservan. Reintenta.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
         }
     }

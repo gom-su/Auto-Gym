@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.planning.ImportResult
 import com.example.workoutpoc.planning.ProgramValidationException
 import com.example.workoutpoc.workoutApp
@@ -99,7 +100,7 @@ class MigrationViewModel(application: Application) : AndroidViewModel(applicatio
             try { withContext(Dispatchers.Default) { block() } }
             catch (e: CancellationException) { throw e }
             catch (e: MigrationException) { mutableUi.value = ui.value.copy(message = e.message) }
-            catch (_: Exception) { mutableUi.value = ui.value.copy(message = "No se pudo leer o guardar la migración. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = ui.value.copy(message = e.messageOr("No se pudo leer o guardar la migración. Tus datos se conservan. Reintenta.")) }
             finally { mutableUi.value = ui.value.copy(busy = false) }
         }
     }

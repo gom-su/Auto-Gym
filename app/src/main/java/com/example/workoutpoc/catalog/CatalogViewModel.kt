@@ -3,6 +3,7 @@ package com.example.workoutpoc.catalog
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.domain.WorkoutState
 import com.example.workoutpoc.workoutApp
 import kotlinx.coroutines.CancellationException
@@ -24,7 +25,9 @@ class CatalogViewModel(application: Application) : AndroidViewModel(application)
 
     /** Restores the catalog and registers exercises referenced by programs and recorded sessions. */
     fun refresh() = operation {
-        app.catalog.restore(); app.programs.restore(); app.repository.restore(); app.weekAnnotations.restore()
+        app.catalog.restore(); app.programs.restore(); app.weekAnnotations.restore()
+        // The recorded sessions are of use without the current one, which the tab announces.
+        app.repository.restoreReadable()
         val current = app.repository.state.value
         val sessions = app.repository.archived.value.sessions + listOfNotNull(current.takeIf { it.records.isNotEmpty() })
         val added = app.catalog.sync(exerciseReferences(app.programs.library.value.programs, sessions))
@@ -44,7 +47,7 @@ class CatalogViewModel(application: Application) : AndroidViewModel(application)
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: CatalogException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo leer o guardar el catálogo. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo leer o guardar el catálogo. Tus datos se conservan. Reintenta.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
         }
     }

@@ -37,6 +37,13 @@ import com.example.workoutpoc.timer.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
+import com.example.workoutpoc.backup.DataNoticeBanner
+import com.example.workoutpoc.backup.RescueScreen
+import com.example.workoutpoc.backup.UnavailableScreen
+import com.example.workoutpoc.backup.dataNotice
+import com.example.workoutpoc.backup.needs
+import com.example.workoutpoc.data.DataPart
+import com.example.workoutpoc.data.UnreadableDataException
 import com.example.workoutpoc.navigation.*
 import com.example.workoutpoc.ui.LocalBackLabel
 import com.example.workoutpoc.ui.LocalTabRoot
@@ -58,7 +65,7 @@ class MainActivity : ComponentActivity() {
         backupModel.writeExport(uri)
     }
     private val backupFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(backupModel::preview)
+        uri?.let { backupModel.preview(it); backupChosen = true }
     }
     private val model: WorkoutViewModel by viewModels()
     private val programModel: ProgramViewModel by viewModels()
@@ -80,6 +87,9 @@ class MainActivity : ComponentActivity() {
     private val importFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::importUri) }
     /** Where the last import went, consumed by the navigation once its review is ready to show. */
     private var importRoute: ImportKind? by mutableStateOf(null)
+    private val rescueModel: com.example.workoutpoc.backup.RescueViewModel by viewModels()
+    /** A backup was picked, from its own screen or from the rescue: its review is on the first one. */
+    private var backupChosen: Boolean by mutableStateOf(false)
     private val exchangeModel: ExchangeViewModel by viewModels()
     private val exchangeFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(exchangeModel::previewFile)
@@ -133,8 +143,10 @@ class MainActivity : ComponentActivity() {
     private fun Screens() {
         val nav = rememberAppNavigator()
         val backupUi by backupModel.ui.collectAsStateWithLifecycle()
-        LaunchedEffect(backupUi.restoreGeneration) {
-            if (backupUi.restoreGeneration > 0) {
+        val rescueUi by rescueModel.ui.collectAsStateWithLifecycle()
+        val problems by rescueModel.problems.collectAsStateWithLifecycle()
+        LaunchedEffect(backupUi.restoreGeneration, rescueUi.generation) {
+            if (backupUi.restoreGeneration > 0 || rescueUi.generation > 0) {
                 workoutApp.error.value = null
                 programModel.cancelPreview(); migrationModel.cancel(); exchangeModel.cancel()
                 homeModel.refresh(); programModel.restore(); migrationModel.restore(); exchangeModel.restore()
@@ -157,6 +169,7 @@ class MainActivity : ComponentActivity() {
             }
             importRoute = null
         }
+        LaunchedEffect(backupChosen) { if (backupChosen) { nav.open(Destination.Backup); backupChosen = false } }
         val top = nav.top
         if (top != null) {
             LaunchedEffect(top) {
@@ -167,19 +180,31 @@ class MainActivity : ComponentActivity() {
                 }
             }
             CompositionLocalProvider(LocalBackLabel provides nav.backLabel()) {
-                saved.SaveableStateProvider("screen-${top.name}") { DestinationScreen(top, nav, state, ready, error) }
+                val missing = (top.needs intersect problems.keys).sorted()
+                saved.SaveableStateProvider("screen-${top.name}") {
+                    if (missing.isEmpty()) DestinationScreen(top, nav, state, ready, error)
+                    else UnavailableScreen(top.title, missing, nav::back) { nav.open(Destination.Rescue) }
+                }
             }
             return
         }
-        val root = remember(nav.tab, nav.section) {
+        val notice = dataNotice(problems)
+        val root = remember(nav.tab, nav.section, notice, rescueUi.busy) {
             TabRoot(nav.tab.label, actions = { SettingsAction { nav.open(Destination.Settings) } },
-                header = if (nav.tab == Tab.Progreso) ({ ProgressSections(nav.section) { nav.section = it } }) else null)
+                header = if (nav.tab == Tab.Progreso) ({ ProgressSections(nav.section) { nav.section = it } }) else null,
+                notice = notice?.let { { DataNoticeBanner(it, rescueUi.busy, rescueModel::retry) { nav.open(Destination.Rescue) } } })
         }
+        val archived by model.archived.collectAsStateWithLifecycle()
+        val needs = if (nav.tab == Tab.Progreso) nav.section.needs(noHistory = archived.sessions.isEmpty()) else nav.tab.needs
+        val missing = (needs intersect problems.keys).sorted()
         Scaffold(bottomBar = { AppBottomBar(nav.tab, nav::select) }, contentWindowInsets = WindowInsets(0)) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 CompositionLocalProvider(LocalTabRoot provides root) {
                     val key = if (nav.tab == Tab.Progreso) "tab-Progreso-${nav.section.name}" else "tab-${nav.tab.name}"
-                    saved.SaveableStateProvider(key) { TabContent(nav, state, ready, error) }
+                    saved.SaveableStateProvider(key) {
+                        if (missing.isEmpty()) TabContent(nav, state, ready, error)
+                        else UnavailableScreen(nav.tab.label, missing, nav::back) { nav.open(Destination.Rescue) }
+                    }
                 }
             }
         }
@@ -276,7 +301,13 @@ class MainActivity : ComponentActivity() {
                 com.example.workoutpoc.backup.BackupScreen(backupUi, nav::back,
                     { backupModel.prepareExport { backupDestination.launch(it) } },
                     { backupFile.launch(arrayOf("*/*")) }, backupModel::cancelReview, backupModel::confirmRestore,
-                    automaticError = automaticError)
+                    automaticError = automaticError, copiesFolder = rescueModel.folder)
+            }
+            Destination.Rescue -> {
+                val rescueUi by rescueModel.ui.collectAsStateWithLifecycle()
+                val problems by rescueModel.problems.collectAsStateWithLifecycle()
+                RescueScreen(problems, rescueUi, rescueModel.folder, nav::back, rescueModel::retry, { backupFile.launch(arrayOf("*/*")) },
+                    rescueModel::review, rescueModel::cancel, rescueModel::setAside)
             }
             Destination.Session -> SessionScreen(nav, state, ready, error)
             Destination.Settings -> {
@@ -284,7 +315,7 @@ class MainActivity : ComponentActivity() {
               com.example.workoutpoc.settings.SettingsScreen(nav::back, notificationEnabled, overlayGranted,
                 ::openNotificationSettings, ::openOverlaySettings, { nav.open(Destination.Migration) }, { nav.open(Destination.Exchange) },
                 // The demo is the session only while no planned session is loaded.
-                demoAvailable = state.source == null, onDemo = nav::openSession,
+                demoAvailable = ready && state.source == null, onDemo = nav::openSession,
                 loggingMode = workoutApp.settings.settings.collectAsStateWithLifecycle().value.loggingMode,
                 onLoggingMode = { mode -> lifecycleScope.launch { workoutApp.safely { workoutApp.settings.setLoggingMode(mode) } } },
                 lockScreenControls = workoutApp.settings.settings.collectAsStateWithLifecycle().value.lockScreenControls,
@@ -292,7 +323,8 @@ class MainActivity : ComponentActivity() {
                 lockScreenNotices = lockScreenNotices, onLockScreenSettings = { openLockScreenSettings(this) },
                 onBackup = { generateModel.cancel(); nav.open(Destination.Backup) },
                 apiKey = keyUi.key, keyBusy = keyUi.busy, keyMessage = keyUi.message,
-                onSaveKey = generateModel::saveKey, onClearKey = generateModel::clearKey, onGenerate = { nav.open(Destination.Generate) })
+                onSaveKey = generateModel::saveKey, onClearKey = generateModel::clearKey, onGenerate = { nav.open(Destination.Generate) },
+                problems = rescueModel.problems.collectAsStateWithLifecycle().value, onRescue = { nav.open(Destination.Rescue) })
             }
             Destination.Stagnation -> {
                 val stagnationUi by stagnationModel.ui.collectAsStateWithLifecycle()
@@ -354,7 +386,8 @@ class MainActivity : ComponentActivity() {
                     exchangeModel::restore, exchangeModel::select, exchangeModel::generate,
                     { include -> if (exchangeModel.stageExport(include)) exchangeDestination.launch("auto-gym-interchange-v1.json") },
                     exchangeModel::copy, exchangeModel.syncState.collectAsStateWithLifecycle().value,
-                    exchangeModel::pair, exchangeModel::revoke, exchangeModel::copyKey)
+                    exchangeModel::pair, exchangeModel::revoke, exchangeModel::copyKey,
+                    keysReadable = DataPart.SYNC !in rescueModel.problems.collectAsStateWithLifecycle().value)
             }
         }
     }
@@ -365,7 +398,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun trainDay(programId: String, weekId: String, dayId: String, nav: AppNavigator) {
         lifecycleScope.launch {
-            workoutApp.safely {
+            workoutApp.safely { try {
                 workoutApp.programs.restore()
                 val selection = workoutApp.programs.library.value.programs.find { it.id == programId }
                     ?.findDay(weekId, dayId, workoutApp.repetition.currentAttempt(programId, weekId))
@@ -379,7 +412,8 @@ class MainActivity : ComponentActivity() {
                     com.example.workoutpoc.data.LoadResult.SESSION_IN_PROGRESS -> programModel.showMessage(
                         "Hay una sesión en curso. Termínala o ciérrala antes de cargar otro día; no se ha reemplazado.")
                 }
-            }
+            // Plan is where a day is started while part of the data cannot be read: Hoy does not know which one is next.
+            } catch (e: UnreadableDataException) { programModel.showMessage("No se puede empezar el entrenamiento. ${e.message}") } }
         }
     }
 

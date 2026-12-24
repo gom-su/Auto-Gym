@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.planning.ProgramValidationException
 import com.example.workoutpoc.workoutApp
 import kotlinx.coroutines.*
@@ -129,7 +130,7 @@ class ExchangeViewModel(application: Application) : AndroidViewModel(application
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: ProgramValidationException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo completar el intercambio. Reintenta. Si falló una exportación, el archivo de destino puede estar incompleto.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo completar el intercambio. Reintenta. Si falló una exportación, el archivo de destino puede estar incompleto.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
         }
     }

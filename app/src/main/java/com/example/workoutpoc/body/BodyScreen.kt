@@ -23,6 +23,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.ui.*
 import com.example.workoutpoc.ui.theme.Spacing
 import com.example.workoutpoc.ui.theme.tabular
@@ -59,7 +60,7 @@ class BodyViewModel(application: Application) : AndroidViewModel(application) {
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: IllegalArgumentException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudieron leer o guardar las mediciones. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudieron leer o guardar las mediciones. Tus datos se conservan. Reintenta.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
         }
     }

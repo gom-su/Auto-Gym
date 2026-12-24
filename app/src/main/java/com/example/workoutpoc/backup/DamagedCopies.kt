@@ -26,6 +26,8 @@ data class KeptCopies(val folder: String, val names: List<String>, val lastBacku
 
 /** Keeps the damaged documents out of the way of a rescue. It either keeps all of them or fails. */
 interface DamagedCopies {
+    /** As the person finds it. */
+    val folder: String
     /**
      * [withLastBackup]: without a restore, the next automatic backup no longer has what was damaged, so the last one that
      * does is set apart under a name that automatic backups never replace.
@@ -36,6 +38,7 @@ interface DamagedCopies {
 /** In the folder of the automatic backups: Descargas since Android 10, and the app's own external folder before. */
 internal class DeviceDamagedCopies(private val context: Context) : DamagedCopies {
     private val shared = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaFolder() else AppFolder()
+    override val folder get() = shared.label
 
     override suspend fun keep(documents: Map<DataPart, ByteArray>, withLastBackup: Boolean): KeptCopies = withContext(Dispatchers.IO) {
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
@@ -60,7 +63,6 @@ internal class DeviceDamagedCopies(private val context: Context) : DamagedCopies
     }
 
     private interface Folder {
-        /** As the person finds it. */
         val label: String
         /** Saves and reads back; returns how to take it back. */
         fun save(name: String, bytes: ByteArray): () -> Unit

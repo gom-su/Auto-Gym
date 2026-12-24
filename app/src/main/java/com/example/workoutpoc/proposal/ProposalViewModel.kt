@@ -3,6 +3,7 @@ package com.example.workoutpoc.proposal
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.workoutpoc.data.messageOr
 import com.example.workoutpoc.exchange.ExchangePackage
 import com.example.workoutpoc.exchange.ExchangeType
 import com.example.workoutpoc.workoutApp
@@ -130,7 +131,7 @@ class ProposalViewModel(application: Application) : AndroidViewModel(application
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: IllegalArgumentException) { mutableUi.value = mutableUi.value.copy(message = e.message) }
-            catch (_: Exception) { mutableUi.value = mutableUi.value.copy(message = "No se pudo leer o guardar la decisión. Tus datos se conservan. Reintenta.") }
+            catch (e: Exception) { mutableUi.value = mutableUi.value.copy(message = e.messageOr("No se pudo leer o guardar la decisión. Tus datos se conservan. Reintenta.")) }
             finally { mutableUi.value = mutableUi.value.copy(busy = false) }
         }
     }
