@@ -53,11 +53,17 @@ class ExchangeSizeTest {
 
     @Test fun `one byte over the limit is refused with something to do about it`() {
         val data = sized(limit + 1)
-        refused("borra tus sesiones o planes más antiguos") { ExchangeCodec.encode(data) }
+        refused("borra tu plan más antiguo") { ExchangeCodec.encode(data) }
         for (json in listOf(ExchangeCodec.compact, ExchangeCodec.json)) {
             refused("Comprueba que elegiste el correcto") { ExchangeCodec.decode(json.encodeToString(data)) }
             refused("Comprueba que elegiste el correcto") { ExchangeCodec.readText(json.encodeToString(data).byteInputStream()) }
         }
+    }
+
+    @Test fun `results are never shortened and say where to save them complete when they do not fit`() {
+        fun results(weeks: Int) = LongHistory.context(weeks, 100).let { ExchangePackage(2, ExchangeType.TrainingResults, "results", it.createdAt, results = it.context!!.history) }
+        assertEquals(results(26), ExchangeCodec.decode(ExchangeCodec.encode(results(26))))
+        refused("Exportar CSV") { ExchangeCodec.encode(results(52)) }
     }
 
     @Test fun `a text that only fits without the optional fields is refused before it is saved`() {

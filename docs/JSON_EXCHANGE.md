@@ -2,15 +2,15 @@
 
 Open **Agente → Intercambio JSON** (also in **Ajustes**). Import a UTF-8 file or paste JSON, review its complete content, then explicitly save. Saved entries can be selected, copied or exported through Android's document picker. Canceling review or a picker does not import anything. Errors offer retry; a failed destination write can leave an incomplete destination file and never reports success.
 
-**Preparar contexto local** includes saved programs, typed session history, active and previous cycle outlines, next-week briefs, planning answers and dated local measurements with their method and unit. The context never includes the demo snapshot: its sets are fixed synthetic data, so an agent must not plan from them (packages that carry one are still read). **Preparar resultados locales** includes recorded session results and the available demo snapshot. Missing data is never invented. Both actions prepare a review, without saving or sharing automatically. Review the content before choosing a destination or copying to the system clipboard.
+**Preparar contexto local** includes saved programs, typed session history, active and previous cycle outlines, next-week briefs, planning answers and dated local measurements with their method and unit. The context never includes the demo snapshot: its sets are fixed synthetic data, so an agent must not plan from them (packages that carry one are still read). With more than eight trained weeks, the older ones go [summarised](#summarised-history). **Preparar resultados locales** includes all the recorded session results and the available demo snapshot. Missing data is never invented. Both actions prepare a review, without saving or sharing automatically. Review the content before choosing a destination or copying to the system clipboard.
 
 ## Contract v1
 
-Root: required `schemaVersion: 1`, `type`, stable `importId`, and ISO-8601 `createdAt` with timezone. Exactly one matching payload (`context`, `proposal`, `results`, `outline`) must be present and non-null. Other payloads may be null or omitted. Types are `TrainingContext`, `WeekProposal`, `TrainingResults`, `PlanOutline`.
+Root: required `schemaVersion` (`1`, `2`, or `3` for a context with [summarised history](#summarised-history)), `type`, stable `importId`, and ISO-8601 `createdAt` with timezone. Exactly one matching payload (`context`, `proposal`, `results`, `outline`) must be present and non-null. Other payloads may be null or omitted. Types are `TrainingContext`, `WeekProposal`, `TrainingResults`, `PlanOutline`.
 
 | Payload | Supported fields |
 | --- | --- |
-| TrainingContext | `programs` (ENT-01 TrainingProgram array), nullable `phase`, `history` (TrainingResults), `rules` and `goals` (text arrays), optional `measurements` (defaults to empty), optional `outlines` (active plans), `previousOutlines` (inactive/replaced cycle structures) and `nextWeeks` (the app's next-week brief per plan); all optional collections default to empty, so older contexts still decode |
+| TrainingContext | `programs` (ENT-01 TrainingProgram array), nullable `phase`, `history` (TrainingResults), `rules` and `goals` (text arrays), optional `measurements` (defaults to empty), optional `outlines` (active plans), `previousOutlines` (inactive/replaced cycle structures) and `nextWeeks` (the app's next-week brief per plan), optional `historySummary` (see [below](#summarised-history)); all optional collections default to empty, so older contexts still decode |
 | PlanOutline | multi-week plan structure; see [multi-week plans](PLAN_OUTLINE.md) |
 | Measurement | `id`, `measuredAt`, `metric`, finite nonnegative `value`, explicit `unit`; optional nullable `method`, `label`, `fasted`, `timeOfDay`, `device`, `notes` (metric/unit labels and measurement provenance are preserved without conversion). The app writes `BODY_MASS` (`KG`), `BODY_FAT` and `MUSCLE_MASS` (`PERCENT`) and `VISCERAL_FAT` (`RATING`, a home scale's unitless level); older records may use other metrics and units. Calculated masses are never included |
 | WeekProposal | `id`, positive integer `version`, `programId`, `blockId`, `source`, `week` (ENT-01 WeekPlan), `differences` and `reasons` (text arrays) |
@@ -33,6 +33,41 @@ Legacy demo uses integer tenths of kilograms and preserves *all* original snapsh
 
 Strict policy: unknown fields, enum values, types, versions or missing required fields are rejected before saving; no unsupported fields are silently discarded. Packages have a [size limit](#size-limit). Malformed UTF-8 files are rejected. Future versions require an explicit migration. Null and omitted *optional* fields have the same semantic meaning; whitespace, key order and omission style are not preserved. This is semantic round-trip compatibility, not byte-for-byte formatting preservation.
 
+## Summarised history
+
+A context carries the **last 8 trained weeks** complete. If the package does not fit in 1 MiB, 7, and then 6. What is older goes in `historySummary`, computed by the app from the recorded sessions, without a model. Nothing stored changes, and **Preparar resultados locales** and the [full backup](FULL_BACKUP.md) stay complete.
+
+**Which weeks are complete.** A week is a saved week of a program with all its attempts: a [repeated week](REPEAT_WEEK.md) is complete or summarised as a whole. They are counted among the weeks with real records, latest first, not on the calendar, so after a break of months the last ones trained are still there. These are always complete too, however old: the sessions `nextWeeks` refers to, with every attempt, and the week before them. A week generated again uses its own brief for this.
+
+**What is shortened.** Only when there is some older week; with fewer, the package is exactly what it was before summaries existed.
+
+| In the context | What stays complete | What the summary keeps |
+| --- | --- | --- |
+| `history.sessions` | Sessions of the complete weeks | `weeks` and `exercises` |
+| `programs` | Complete weeks and the ones never trained, in every program still in use: with an active plan or some complete week | `programs`: ID, name, blocks and how many weeks each block really has |
+| `previousOutlines` | Plans of programs still in use, or never trained | `previousPlans`: ID, version, program and name |
+| `measurements` | From the first complete week on | `measurements`: by month, metric, unit, method and label |
+| `comments` | From the first complete week on, and those of a complete week | `comments`: date, exercise and the whole text |
+| `outlines`, `nextWeeks`, `preferredUnits`, `phase`, `goals`, `rules` | Always | |
+
+**`historySummary`**
+
+| Field | Content |
+| --- | --- |
+| `completeWeeks` | How many trained weeks `history.sessions` carries complete, besides the ones `nextWeeks` needs |
+| `from`, `to`, `sessions` | Start of the first and last summarised session, and how many there are |
+| `message` | The same in one Spanish sentence, which says that no data is missing |
+| `weeks[]` | One entry per attempt, oldest first: `n` (the number `exercises` refers to), `programId`, `weekId`, `name`, `number` in its program and planned `days` (null if the program is no longer saved), `trainedDays`, `from`, `to`, `attempt` (absent means 1) and `cardio[]`: `modality`, `sessions`, `durationSeconds`, `distances[]` (one total per unit) and `notes[]` |
+| `exercises[]` | `exerciseId`, `name` and `weeks[]`, oldest first: `n`, `date` of the last session with it, work `sets` done, `omitted` ones (absent means 0), `top[]` and `notes[]` |
+| `exercises[].weeks[].top[]` | The top load of each unit and basis **recorded** that week: `value`, `unit`, `basis` (null if it was never stated), the `reps` of every work set at that load and their lowest `rir`. Units and bases are never mixed or converted. With `BODYWEIGHT`, `value` is the kg added. As in the sessions, RIR 4 means 4 or more |
+| `measurements[]` | `month` (UTC), `metric`, `unit`, `method`, `label`, `count`, `mean`, `min`, `max`, `notes[]`. Excluded with the rest when measurements are not shared |
+
+Warm-up and approach sets never count as work, but what was written on them stays: `notes` has the person's own text from every set of the exercise, omitted ones included, without repeating the same text within a week. An empty optional list is left out.
+
+**Version 3.** A context with a summary is written with `schemaVersion: 3`, and nothing else is; the two always go together. An optional field in version 2, as for repeated weeks, would not be safe here. An MCP server that does not know the summary passes unknown fields on and looks for the reference week by its position in the program, which changes when old weeks are left out: tried with one, it failed, or answered with another week as if the reference had no records. With another version it refuses the file. An older app would refuse the unknown field anyway, and with the version it can say to update. Packages without a summary keep version 2 and their exact content, and versions 1 and 2 still load.
+
+[`training-context-summarised.json`](../mcp/examples/training-context-summarised.json) is a synthetic example, checked by the tests of the app and of the server.
+
 ## Size limit
 
 A package holds at most 1,048,576 bytes (1 MiB) of **content**: its UTF-8 JSON without the whitespace between tokens. That is the text the app sends to Claude, exports, copies and stores, so indentation does not count. The app (`ExchangeCodec.contentBytes`) and the [MCP server](MCP_SERVER.md) (`content_bytes`) measure it the same way and take the same packages.
@@ -44,20 +79,24 @@ A package holds at most 1,048,576 bytes (1 MiB) of **content**: its UTF-8 JSON w
 - **Saved packages** are measured when they enter the archive, not when it is opened: one of them can never make the archive unreadable. Archives written with indentation still load.
 - **The clipboard** can have a lower limit of its own, set by Android. If it refuses a long history, the app says to export the file. On an API 36 emulator it took a context of about 0.9 MiB (21 weeks of 100 sets).
 
-If the history itself is over the limit, preparing the context or generating a week stops, nothing changes, and the message says what to do: save a [full backup](FULL_BACKUP.md) and delete the oldest sessions or plans.
+If a context does not fit even with 6 complete weeks, preparing it or generating a week stops, nothing changes, and the message says what to do: save a [full backup](FULL_BACKUP.md) and delete the oldest plan with its sessions. The results file is never shortened, so it stops fitting after about 35 weeks of 100 sets: the message points to **Exportar CSV** and the full backup, which hold everything.
 
 ### How much history fits
 
-Measured with synthetic data (`LongHistory` in the unit tests: four days a week, IDs and dates in the app's own format, weekly measurements, one program and plan per 12 weeks). Tokens are an estimate, not a count: from 2.5 characters per token, the figure Anthropic gives for this model's tokenizer, to 2, because IDs and dates are denser than prose.
+Measured with synthetic data (`LongHistory` in the unit tests: four days a week, 20 different exercises, IDs and dates in the app's own format, weekly measurements, two comments a week, one program and plan per 12 weeks). Tokens are an estimate, not a count: from 2.5 characters per token, the figure Anthropic gives for this model's tokenizer, to 2, because IDs and dates are denser than prose. The cost is the context alone at $2 per million input tokens (2026-12-23), for each request.
 
-| Sets per week | Weeks | Content | Estimated tokens | Fits in 1 MiB |
-| ---: | ---: | ---: | ---: | --- |
-| 60 | 12 | 362 KiB | 150,000–185,000 | yes |
-| 60 | 26 | 789 KiB | 325,000–405,000 | yes |
-| 60 | 52 | 1,570 KiB | 640,000–805,000 | no |
-| 100 | 12 | 572 KiB | 235,000–295,000 | yes |
-| 100 | 26 | 1,245 KiB | 510,000–640,000 | no |
-| 100 | 52 | 2,481 KiB | 1,015,000–1,270,000 | no |
+| Sets per week | Weeks | Everything complete | Sent now | Estimated tokens | Estimated cost |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 60 | 12 | 369 KiB | 263 KiB | 105,000–135,000 | $0.21–0.27 |
+| 60 | 26 | 804 KiB | 311 KiB | 125,000–160,000 | $0.25–0.32 |
+| 60 | 52 | 1,598 KiB (refused) | 385 KiB | 155,000–195,000 | $0.31–0.39 |
+| 60 | 104 | 3,186 KiB (refused) | 526 KiB | 215,000–270,000 | $0.43–0.54 |
+| 100 | 12 | 577 KiB | 404 KiB | 165,000–205,000 | $0.33–0.41 |
+| 100 | 26 | 1,254 KiB (refused) | 464 KiB | 190,000–235,000 | $0.38–0.47 |
+| 100 | 52 | 2,497 KiB (refused) | 559 KiB | 230,000–285,000 | $0.46–0.57 |
+| 100 | 104 | 4,984 KiB (refused) | 741 KiB | 300,000–380,000 | $0.60–0.76 |
+
+Each older week adds 3 to 4 KiB instead of about 48 at 100 sets a week. Eight complete weeks fit up to about 180 weeks (three and a half years) of 100 sets, or 275 of 60. With six, up to about 200 and 290. After that the message above appears; the summary itself is what fills the package by then.
 
 The model the app calls reads 1,000,000 tokens, answer included, and the API takes requests of up to 128 MB ([model](https://platform.claude.com/docs/en/models/sonnet-5-6/overview), [request limits](https://platform.claude.com/docs/en/api/overview#request-size-limits), checked on 2026-12-23). A package of 1 MiB is about 420,000–525,000 tokens, so this limit is always reached before the model's.
 
@@ -113,7 +152,8 @@ Una propuesta puede reemplazar una semana guardada solo con una aprobación expl
 
 ### Versión del formato
 
-- Esta app escribe los paquetes de intercambio con `schemaVersion: 2` y lee `1` y `2`. Los paquetes v1 siguen siendo válidos.
+- Esta app escribe los paquetes de intercambio con `schemaVersion: 2` y lee `1`, `2` y `3`. Los paquetes v1 siguen siendo válidos.
+- Un contexto con [historial resumido](#summarised-history) lleva `schemaVersion: 3`, y solo ese. Una app o un servidor MCP anteriores lo rechazan sin guardar nada; hay que actualizarlos.
 - Una app anterior que lea un paquete v2 lo rechaza por versión (`Se requiere 1`); la solución es actualizar la aplicación.
 - Los programas (`ProgramPackage`) aceptan `1` y `2`. Los almacenes internos y el respaldo completo tienen versión propia y no cambian con esta regla.
 

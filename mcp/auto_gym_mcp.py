@@ -1,7 +1,7 @@
 """Auto-Gym MCP server (INT-01): read an authorized training context, create week proposals, never approve them.
 
 The phone app remains the source of truth. This server only transports:
-  * it reads exactly one file, a v1 TrainingContext package the user exported and reviewed in the app
+  * it reads exactly one file, a TrainingContext package (v1 to v3) the user exported and reviewed in the app
     (Programas > Intercambio JSON > Preparar contexto local). Nothing else on disk is readable through it.
   * it writes new v1 WeekProposal packages, one file per proposal, into an outbox directory. The user imports
     them in the app, where they stay pending until explicitly approved. There is no approval tool.
@@ -42,6 +42,8 @@ MAX_TEXT_BYTES = 8 * MAX_BYTES
 # A JSON string, also an unterminated one, or whitespace between tokens. No branch can fail late, so hostile text stays linear.
 _STRING_OR_SPACE = re.compile(rb'"(?:[^"\\]+|\\.)*"?|[ \t\r\n]+', re.DOTALL)
 MAX_NON_WORK_SETS = 4
+# 3 is a context whose older weeks are summarised in historySummary (ExchangeCodec.SUMMARY_VERSION).
+READABLE_VERSIONS = (1, 2, 3)
 
 
 class ToolError(Exception):
@@ -70,8 +72,10 @@ def load_context(path):
     _check(len(raw) <= MAX_TEXT_BYTES and content_bytes(raw) <= MAX_BYTES,
            "El contexto es demasiado grande: supera 1 MiB. Vuelve a exportarlo desde la app.")
     data = json.loads(raw.decode("utf-8"))
-    _check(data.get("schemaVersion") in (1, 2) and data.get("type") == "TrainingContext" and isinstance(data.get("context"), dict),
-           "El archivo autorizado no es un contexto de entrenamiento v1.")
+    _check(data.get("schemaVersion") in READABLE_VERSIONS and data.get("type") == "TrainingContext" and isinstance(data.get("context"), dict),
+           "El archivo autorizado no es un contexto de entrenamiento de una versión que este servidor conozca (1 a 3).")
+    _check((data["schemaVersion"] == 3) == (data["context"].get("historySummary") is not None),
+           "La versión 3 es solo la de un contexto con historial resumido. Vuelve a exportarlo desde la app.")
     return data
 
 
@@ -315,7 +319,7 @@ class Server:
     # --- tools -------------------------------------------------------------------------------------------------
     TOOLS = [
         {"name": "get_training_context",
-         "description": "Returns the training context the user exported and authorized in the Auto-Gym app (programs, typed session results, phase, goals, rules; body measurements only if the user chose to include them). Each measurement keeps its metric, value, unit and method: BODY_MASS (KG), BODY_FAT and MUSCLE_MASS (PERCENT of body weight) and VISCERAL_FAT (RATING, the unitless level of a home scale, about 1 to 59, not a percentage, area or mass); older records may use other metrics or units. Compare only the same metric, unit and method, except BODY_MASS, which is one series per unit whatever the method. Fat and muscle mass in kg are not included because the app calculates them (weight x percentage / 100, same day). Read-only.",
+         "description": "Returns the training context the user exported and authorized in the Auto-Gym app (programs, typed session results, phase, goals, rules; body measurements only if the user chose to include them). With a long history, only the latest trained weeks (historySummary.completeWeeks) and the ones the next-week brief uses are complete; historySummary has the period from..to summarised by the app per exercise and week (work sets done and omitted, top load per unit and basis with its reps and lowest RIR, the user's notes), plus cardio, repeated attempts, monthly body measurements, older plans and comments. Those weeks were trained and are not missing data: use the complete weeks to decide loads and progression, and the summary for the long trend and the last known load of an exercise not done lately. Each measurement keeps its metric, value, unit and method: BODY_MASS (KG), BODY_FAT and MUSCLE_MASS (PERCENT of body weight) and VISCERAL_FAT (RATING, the unitless level of a home scale, about 1 to 59, not a percentage, area or mass); older records may use other metrics or units. Compare only the same metric, unit and method, except BODY_MASS, which is one series per unit whatever the method. Fat and muscle mass in kg are not included because the app calculates them (weight x percentage / 100, same day). Read-only.",
          "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
         {"name": "create_week_proposal",
          "description": "Creates a v1 WeekProposal for a program and block in the authorized context. The proposal is written to the outbox for the user to import; it stays pending in the app until the user explicitly approves it. This server cannot approve or activate anything.",
@@ -332,7 +336,7 @@ class Server:
          "inputSchema": {"type": "object", "additionalProperties": False, "required": ["outline"],
                          "properties": {"outline": {"type": "object", "description": "PlanOutline v1: id, version, programId, programName, name, goals[], rules[], days[ id, name, focus?, exercises[ exerciseId, name, sets?, restSeconds? (0 or 45-120), notes? ] ], blocks[ id, name, focus? ], weeks[ number (1..N), blockId, phase, microcycle, deload, targets[ label, exerciseIds? (empty = all others), sets?, repsMin?, repsMax?, rirMin?, rirMax? ], cardio?{ modality, minutes?, sessions?, rpeMin?, rpeMax?, notes? }, notes? ]. To revise an active plan, reuse its id with a higher version."}}}},
         {"name": "get_next_week_brief",
-         "description": "For a program with an activated plan: which week to plan next (computed by the app from the saved weeks and real records), its block, week in block, phase, microcycle, deload flag, targets and cardio, the day templates and rules, and the reference week (highest week with real data) with its recorded sessions plus the week before it for trends. When the user repeated the reference week, the brief also has referenceAttempt (the attempt to judge the week by) and referenceAttempts (sessions, trained days and dates of each attempt), and every session of a repeat carries weekAttempt (absent means 1): the same day in two attempts is two exposures at one prescription, not a progression. status READY means plan weekNumber now; ALREADY_PLANNED means that week exists and needs records first; CYCLE_COMPLETE means the plan is over (do not create another week).",
+         "description": "For a program with an activated plan: which week to plan next (computed by the app from the saved weeks and real records), its block, week in block, phase, microcycle, deload flag, targets and cardio, the day templates and rules, and the reference week (highest week with real data) with its recorded sessions plus the week before it for trends. When the user repeated the reference week, the brief also has referenceAttempt (the attempt to judge the week by) and referenceAttempts (sessions, trained days and dates of each attempt), and every session of a repeat carries weekAttempt (absent means 1): the same day in two attempts is two exposures at one prescription, not a progression. When the history is long, historySummary says which period get_training_context returns summarised; the reference week and the one before it are always complete. status READY means plan weekNumber now; ALREADY_PLANNED means that week exists and needs records first; CYCLE_COMPLETE means the plan is over (do not create another week).",
          "inputSchema": {"type": "object", "additionalProperties": False, "required": ["programId"],
                          "properties": {"programId": {"type": "string"}}}},
         {"name": "list_created_proposals",
@@ -366,6 +370,9 @@ class Server:
         context = load_context(self.context_path)["context"]
         program = next((p for p in context.get("programs", []) if p.get("id") == a["programId"]), None)
         outline = next((o for o in context.get("outlines", []) if o.get("programId") == a["programId"]), None)
+        # Weeks, and whole programs, that were trained long ago are only in the summary.
+        summary = context.get("historySummary") or {}
+        summarised = next((p for p in summary.get("programs", []) if p["id"] == a["programId"]), None)
         if outline is not None:
             # With an activated plan, the app decides which week comes next; the agent only fills it in.
             brief = next((b for b in context.get("nextWeeks", []) if b.get("programId") == a["programId"]), None)
@@ -374,11 +381,15 @@ class Server:
             _check(a["blockId"] == brief["blockId"],
                    f"La semana {brief['weekNumber']} del plan pertenece al bloque {brief['blockId']}, no a {a['blockId']}.")
         else:
-            _check(program is not None, f"El programa {a['programId']} no está en el contexto autorizado.")
-            _check(any(b.get("id") == a["blockId"] for b in program["blocks"]), f"El bloque {a['blockId']} no existe en ese programa.")
+            saved = summarised or program
+            _check(saved is not None, f"El programa {a['programId']} no está en el contexto autorizado.")
+            _check(any(b.get("id") == a["blockId"] for b in saved["blocks"]), f"El bloque {a['blockId']} no existe en ese programa.")
         week_ids = [d["id"] for d in a["week"]["days"]] + [a["week"]["id"]] + \
             [x for d in a["week"]["days"] for e in d["exercises"] for x in [e["id"]] + [s["id"] for s in e["sets"]]]
         reused = set(week_ids) & set(_all_ids(program) if program else [])
+        # A summarised week only keeps its own ID; the ones inside it start with it. The app checks the rest when it imports the proposal.
+        old = [w["weekId"] for w in summary.get("weeks", []) if w["programId"] == a["programId"]]
+        reused |= {i for i in week_ids if any(i == w or i.startswith(w + "-") for w in old)}
         _check(not reused, "La semana reutiliza IDs guardados (" + ", ".join(sorted(reused)[:5]) + "); usa IDs nuevos.")
         result = self._write("WeekProposal", "proposal",
                              {"id": a["proposalId"], "version": a["version"], "programId": a["programId"], "blockId": a["blockId"],
@@ -419,9 +430,13 @@ class Server:
             return [s for s in sessions if s.get("sessionPlanId") in days]
 
         ref = brief.get("referenceWeekNumber")
-        reference = weeks[ref - 1] if ref else None
-        previous = weeks[ref - 2] if ref and ref >= 2 else None
-        return {"brief": brief,
+        # By ID: the program does not carry its summarised weeks, so a week's position is not its number.
+        index = next((i for i, w in enumerate(weeks) if w["id"] == brief.get("referenceWeekId")), None) if ref else None
+        reference = weeks[index] if index is not None else None
+        previous = weeks[index - 1] if index else None
+        summary = context.get("historySummary")
+        return {**({"historySummary": {k: summary[k] for k in ("completeWeeks", "from", "to", "message")}} if summary else {}),
+                "brief": brief,
                 "plan": {k: outline[k] for k in ("id", "version", "name", "programName", "goals", "rules", "days", "blocks")},
                 "referenceWeek": {"number": ref, "plan": reference, "sessions": recorded(reference)} if reference else None,
                 "previousWeek": {"number": ref - 1, "plan": previous, "sessions": recorded(previous)} if previous else None,

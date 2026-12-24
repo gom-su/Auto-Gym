@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.workoutpoc.exchange.completeWeeksLabel
 import com.example.workoutpoc.planning.BriefStatus
 import com.example.workoutpoc.ui.*
 import com.example.workoutpoc.ui.theme.Spacing
@@ -103,6 +104,7 @@ fun GenerateScreen(
                     else -> "Generar semana ${brief?.weekNumber}"
                 }, { onGenerate(note) }, enabled = ui.canGenerate, icon = AppIcons.Agent, tall = true)
             }
+            ui.completeWeeks?.let { weeks -> item { SupportingText(completeWeeksLabel(weeks), small = true) } }
             if (ui.generating) {
                 item { SupportingText("Consultando a Claude. Suele tardar entre uno y tres minutos; deja la app abierta.") }
                 item { SecondaryAction("Cancelar", onCancel) }
